@@ -2,6 +2,11 @@ version: "2"
 
 run:
   timeout: 5m
+  # Lint the integration and e2e test files too; without the tags they are
+  # never compiled by the linter.
+  build-tags:
+    - integration
+    - e2e
 
 linters:
   default: none
