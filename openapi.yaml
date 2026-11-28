@@ -401,7 +401,10 @@ paths:
             session's absolute lifetime (`refresh_failed`). A token that was
             already used answers `refresh_reused` and revokes the sign-in it
             belongs to, successor included, but not the user's other devices.
-            The client should sign the user out and say the session ended.
+            A revoked token of an account an admin deactivated answers
+            `account_disabled`, since deactivating ends every sign-in and the
+            next refresh is not a replay. The client should sign the user out
+            and say which of these happened.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -410,6 +413,8 @@ paths:
                   value: { error: { code: refresh_failed, message: invalid refresh token } }
                 reused:
                   value: { error: { code: refresh_reused, message: refresh token was already used } }
+                deactivated:
+                  value: { error: { code: account_disabled, message: this account was deactivated } }
 
   /api/v1/auth/resume:
     post:
@@ -1510,6 +1515,12 @@ paths:
             Comma list of scanner names, as reports are stored under (`tool_name`). Keeps the
             findings a report of one of them observed. Matched in lower case, at most 32 names.
           schema: { type: string, example: "trivy,semgrep" }
+        - name: blocks_gate
+          in: query
+          description: >-
+            `true` keeps the findings the project verdict counts as blocking, the `blocked_by` of
+            `GET /projects/{slug}/gate` with no parameters. The other filters still apply.
+          schema: { type: boolean, default: false }
         - name: branch_scope
           in: query
           description: >-
