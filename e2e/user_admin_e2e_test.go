@@ -119,8 +119,7 @@ func TestE2E_UserDeactivationAndRoleChange(t *testing.T) {
 			map[string]string{"email": "e2e-viewer@example.com", "password": adminPass})
 		require.Equal(t, http.StatusUnauthorized, status, "the right password gets the same answer as a wrong one: "+string(raw))
 
-		var listed []adminUserRow
-		listed = request[[]adminUserRow](t, http.MethodGet, "/api/v1/users?email=e2e-viewer", adminToken, nil, http.StatusOK)
+		listed := request[[]adminUserRow](t, http.MethodGet, "/api/v1/users?email=e2e-viewer", adminToken, nil, http.StatusOK)
 		var found bool
 		for _, u := range listed {
 			if u.ID == me.ID {

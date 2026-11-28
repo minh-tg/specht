@@ -726,6 +726,7 @@ func TestRegression_DetectedAndReopened(t *testing.T) {
 		ProjectSlug: "regress-app", Scanner: "trivy", RawData: raw3,
 		Branch: "main", CommitSha: "ccc",
 	})
+	require.NoError(t, err)
 
 	regressed, err := stores.Findings.GetByID(ctx, f)
 	require.NoError(t, err)

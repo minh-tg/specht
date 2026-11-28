@@ -222,11 +222,11 @@ func TestE2E_AssessmentFlows(t *testing.T) {
 	})
 
 	t.Run("signoff records reviewer decisions", func(t *testing.T) {
-		status, raw := doJSON(t, http.MethodGet, "/api/v1/findings/"+high.ID+"/signoff", adminToken, nil)
+		status, _ := doJSON(t, http.MethodGet, "/api/v1/findings/"+high.ID+"/signoff", adminToken, nil)
 		require.Equal(t, http.StatusNoContent, status,
 			"no signoff exists before the first review")
 
-		status, raw = doJSON(t, http.MethodPost, "/api/v1/findings/"+high.ID+"/signoff", viewerToken,
+		status, raw := doJSON(t, http.MethodPost, "/api/v1/findings/"+high.ID+"/signoff", viewerToken,
 			map[string]string{"status": "approved"})
 		require.Equal(t, http.StatusForbidden, status)
 		require.Equal(t, "project_access_denied", errorCode(t, raw),

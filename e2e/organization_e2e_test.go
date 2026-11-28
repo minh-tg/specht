@@ -420,11 +420,11 @@ func TestE2E_TeamAccessGrants(t *testing.T) {
 	})
 
 	t.Run("a project-team link confers access only while membership lasts", func(t *testing.T) {
-		status, raw := doJSON(t, http.MethodGet, "/api/v1/projects/"+slug, viewerToken, nil)
+		status, _ := doJSON(t, http.MethodGet, "/api/v1/projects/"+slug, viewerToken, nil)
 		require.Equal(t, http.StatusForbidden, status)
 		require.NotContains(t, listProjectSlugs(t, viewerToken), slug, "no link yet")
 
-		status, raw = doJSON(t, http.MethodPost, "/api/v1/projects/"+slug+"/teams", adminToken,
+		status, raw := doJSON(t, http.MethodPost, "/api/v1/projects/"+slug+"/teams", adminToken,
 			map[string]string{"team_id": randomHex(16), "role": "viewer"})
 		require.Equal(t, http.StatusNotFound, status)
 		require.Equal(t, "not_found", errorCode(t, raw))
