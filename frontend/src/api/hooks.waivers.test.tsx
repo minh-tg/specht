@@ -232,6 +232,26 @@ describe("useScanSignal", () => {
     expect(result.current.newer?.id).toBe("r2");
   });
 
+  it("counts a report as newer by its instant across a change of the server's offset", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 05:50 UTC, written before the server's offset changed.
+    const shown = { id: "r1", createdAt: "2026-11-01T01:50:00-04:00" };
+    reportsAnswer = [{ id: "r1", status: "completed", created_at: shown.createdAt }];
+    const { result } = renderHook(
+      () => useScanSignal("acme", { branch: "main", enabled: true, current: shown }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.dataUpdatedAt).toBeGreaterThan(0));
+
+    // 06:10 UTC, after it: the earlier clock time as text.
+    reportsAnswer = [{ id: "r2", status: "processing", created_at: "2026-11-01T01:10:00-05:00" }];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_100);
+    });
+
+    expect(result.current.newer?.id).toBe("r2");
+  });
+
   it("ignores a report that is older than the one on screen", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     reportsAnswer = [{ id: "r1", status: "completed", created_at: "2025-01-01T00:00:00Z" }];

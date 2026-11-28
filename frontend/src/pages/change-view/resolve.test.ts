@@ -158,6 +158,33 @@ describe("commitScans", () => {
     expect(scans?.reports.map((r) => r.id)).toEqual(["b"]);
   });
 
+  it("orders reports by the instant they were created, not by the text of the time", () => {
+    // 05:50 UTC written before the server's offset changed, and 06:10 UTC after it.
+    const beforeShift = report({ id: "t", created_at: "2026-11-01T01:50:00.5-04:00" });
+    const afterShift = report({
+      id: "s",
+      tool_name: "semgrep",
+      created_at: "2026-11-01T01:10:00.25-05:00",
+    });
+    // A UTC server trims trailing zeros, so the later .15 sorts before .1 as text.
+    const failed = report({
+      id: "g1",
+      tool_name: "gitleaks",
+      status: "failed",
+      created_at: "2026-11-01T07:00:00.1Z",
+    });
+    const retried = report({
+      id: "g2",
+      tool_name: "gitleaks",
+      created_at: "2026-11-01T07:00:00.15Z",
+    });
+
+    const scans = commitScans([beforeShift, afterShift, failed, retried], "abcdef1");
+
+    expect(scans?.reports.map((r) => r.id)).toEqual(["g2", "g1", "s", "t"]);
+    expect(scans?.failed).toEqual([]);
+  });
+
   it("returns null when nothing matches the commit", () => {
     const other = report({ id: "r2", commit_sha: "9999999999999999999999999999999999999999" });
     const unattributed = { ...report({ id: "r1", commit_sha: "" }), commit_sha: null };
@@ -356,6 +383,21 @@ describe("missingScanners", () => {
     if (!scans) throw new Error("no scans");
 
     expect(missingScanners([before("semgrep", PREV, "2025-01-04T00:00:00Z")], scans)).toEqual([]);
+  });
+
+  it("finds the previous commit across a change of the server's offset", () => {
+    // This commit's report is 06:10 UTC; the previous commit's are 05:50 and 05:55 UTC, written
+    // before the offset changed, so as text they read as later.
+    const scans = commitScans([
+      report({ id: "h", tool_name: "trivy", created_at: "2026-11-01T01:10:00-05:00" }),
+    ], "abcdef1");
+    if (!scans) throw new Error("no scans");
+    const branch = [
+      before("trivy", PREV, "2026-11-01T01:50:00-04:00"),
+      before("semgrep", PREV, "2026-11-01T01:55:00-04:00"),
+    ];
+
+    expect(missingScanners(branch, scans)).toEqual(["semgrep"]);
   });
 
   it("ignores commits scanned after this one", () => {

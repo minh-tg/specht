@@ -307,6 +307,30 @@ describe("ChangeHero across scanners", () => {
     );
   });
 
+  it("finds the last report by its instant across a change of the server's offset", () => {
+    render(
+      <ChangeHero
+        commit="abcdef1234"
+        report={report}
+        scans={[
+          // 05:50 UTC before the offset changed, 06:10 UTC after it.
+          scan("gitleaks", "2026-11-01T01:50:00-04:00"),
+          scan("trivy", "2026-11-01T01:10:00-05:00"),
+        ]}
+        state="blocked"
+        blockers={1}
+        existing={0}
+        waived={0}
+        policy={policy}
+      />,
+    );
+
+    expect(screen.getByText(/^last report/).querySelector("time")).toHaveAttribute(
+      "datetime",
+      "2026-11-01T01:10:00-05:00",
+    );
+  });
+
   it("does not call a commit done while a scanner is still running or failed", () => {
     render(
       <ChangeHero

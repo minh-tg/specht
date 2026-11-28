@@ -575,6 +575,11 @@ releases.
   answered `change_report: false` for an identical upload it replayed, so the adapter took the
   project's report-only verdict and let a branch push that introduced a blocker pass on "Re-run
   failed jobs".
+- The change page compares report times as instants. The server writes them with its local offset
+  and trims trailing zeros of the fraction, and the page compared the text, so across a
+  daylight-saving change, or between `.1Z` and `.15Z`, it took an older report for the newer one. A
+  retried scan could still read as failed, a scanner of the previous commit was not waited for, and
+  a newer scan on the branch went unnoticed.
 - A page on another site can no longer plant its own resume cookie in a visitor's browser. Sign-in,
   register, setup, invite accept, SSO exchange and change password set the cookie only for a request
   with a JSON content type that the browser does not mark `Sec-Fetch-Site: cross-site`. Before this, a

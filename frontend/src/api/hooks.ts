@@ -1,4 +1,4 @@
-import { scannedCommit } from "@/lib/commit";
+import { reportInstant, scannedCommit } from "@/lib/commit";
 import { type AnalysisState, gateEffectLabel, type ReachabilityState } from "@/lib/enums";
 import { isReportInProgress } from "@/lib/verdict";
 import type {
@@ -1140,7 +1140,7 @@ export function useScanSignal(
 
   const baseline = first?.key === runKey ? first.report : undefined;
   const baselineAhead = enabled && !!baseline && !!current && baseline.id !== current.id
-    && baseline.created_at > current.createdAt;
+    && reportInstant(baseline.created_at) > reportInstant(current.createdAt);
   const baselineHere = !!commit && !!baseline && scannedCommit(baseline, commit);
   const superseded = baselineAhead && !baselineHere;
 
@@ -1169,7 +1169,8 @@ export function useScanSignal(
 
   const newest = query.data ?? null;
   const landed = baseline !== undefined && newest && newest.id !== baseline?.id
-      && newest.id !== current?.id && (!current || newest.created_at > current.createdAt)
+      && newest.id !== current?.id
+      && (!current || reportInstant(newest.created_at) > reportInstant(current.createdAt))
     ? newest
     : null;
   // A report of this commit that was already there when watching began, but the page has not
