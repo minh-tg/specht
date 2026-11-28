@@ -38,7 +38,7 @@ func TestUpdateProjectSendsOnlyWhatIsGiven(t *testing.T) {
 	cl, seen := serve(t, 200, `{"slug":"demo","name":"Renamed"}`)
 	name := "Renamed"
 
-	p, err := cl.UpdateProject("demo", &name, nil)
+	p, err := cl.UpdateProject("demo", UpdateProjectRequest{Name: &name})
 
 	require.NoError(t, err)
 	assert.Equal(t, "PUT", seen.method)
@@ -51,10 +51,28 @@ func TestUpdateProjectCanClearTheDescription(t *testing.T) {
 	cl, seen := serve(t, 200, `{"slug":"demo"}`)
 	empty := ""
 
-	_, err := cl.UpdateProject("demo", nil, &empty)
+	_, err := cl.UpdateProject("demo", UpdateProjectRequest{Description: &empty})
 
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"description": ""}, seen.body)
+}
+
+func TestUpdateProjectSetsOrClearsTheDefaultBranch(t *testing.T) {
+	cl, seen := serve(t, 200, `{"slug":"demo","default_branch":"trunk"}`)
+	branch := "trunk"
+
+	p, err := cl.UpdateProject("demo", UpdateProjectRequest{DefaultBranch: &branch})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"default_branch": "trunk"}, seen.body)
+	require.NotNil(t, p.DefaultBranch)
+	assert.Equal(t, "trunk", *p.DefaultBranch)
+
+	empty := ""
+	_, err = cl.UpdateProject("demo", UpdateProjectRequest{DefaultBranch: &empty})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"default_branch": ""}, seen.body, "an empty branch is sent, so the server clears it")
 }
 
 func TestDeleteProjectReturnsTheDeletedProject(t *testing.T) {

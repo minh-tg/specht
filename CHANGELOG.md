@@ -45,6 +45,9 @@ releases.
   255 bytes or a control character is 400 `invalid_field`. Before, the default branch could only be
   set afterwards in Settings, so until someone did, every branch whose reports name no base counted
   as the trunk and the verdict could include findings only a pull request had.
+- The CLI sets the default branch too: `specht projects create --default-branch main`, and
+  `specht projects update <slug> --default-branch <branch>`, where an empty value clears it.
+  `specht projects get` shows it.
 - `GET /projects/{slug}/gate?introduced_only=true&commit=<sha>` judges a whole commit: the findings
   that every completed report of the commit introduced, whichever scanner sent it. This is the
   verdict of the pull-request check for that commit. A commit with no completed report answers 404

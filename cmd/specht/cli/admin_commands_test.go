@@ -33,8 +33,27 @@ func TestProjectsCreate(t *testing.T) {
 	if got["name"] != "Payments" || got["slug"] != "payments" || got["description"] != "the shop" {
 		t.Fatalf("body = %v", got)
 	}
+	if _, has := got["default_branch"]; has {
+		t.Fatalf("body = %v, want no default_branch without --default-branch", got)
+	}
 	if out.String() != "project payments (Payments)\n" {
 		t.Fatalf("output = %q", out.String())
+	}
+}
+
+func TestProjectsCreateSendsTheDefaultBranch(t *testing.T) {
+	var got map[string]any
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+		got = decodeBody(t, r)
+		_, _ = w.Write([]byte(`{"slug":"payments","name":"Payments","default_branch":"main"}`))
+	})
+	d, _, _ := testDeps(t, mux)
+	if err := runCmd(t, d, "projects", "create", "--name", "Payments", "--slug", "payments", "--default-branch", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got["default_branch"] != "main" {
+		t.Fatalf("body = %v", got)
 	}
 }
 
@@ -73,6 +92,28 @@ func TestProjectsUpdateCanClearTheDescription(t *testing.T) {
 	}
 	if v, has := got["description"]; !has || v != "" {
 		t.Fatalf("body = %v: an empty description is a request to clear it", got)
+	}
+}
+
+func TestProjectsUpdateSetsOrClearsTheDefaultBranch(t *testing.T) {
+	var got map[string]any
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/projects/payments", func(w http.ResponseWriter, r *http.Request) {
+		got = decodeBody(t, r)
+		_, _ = w.Write([]byte(`{"slug":"payments","name":"Payments"}`))
+	})
+	d, _, _ := testDeps(t, mux)
+	if err := runCmd(t, d, "projects", "update", "payments", "--default-branch", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["default_branch"] != "trunk" {
+		t.Fatalf("body = %v, want only default_branch", got)
+	}
+	if err := runCmd(t, d, "projects", "update", "payments", "--default-branch", ""); err != nil {
+		t.Fatal(err)
+	}
+	if branch, has := got["default_branch"]; !has || branch != "" {
+		t.Fatalf("body = %v, want default_branch \"\" to clear it", got)
 	}
 }
 

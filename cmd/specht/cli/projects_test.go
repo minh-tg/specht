@@ -68,7 +68,7 @@ func TestProjectsListEmpty(t *testing.T) {
 func TestProjectsGet(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/projects/demo", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := w.Write([]byte(`{"slug":"demo","name":"Demo","description":"d"}`)); err != nil {
+		if _, err := w.Write([]byte(`{"slug":"demo","name":"Demo","description":"d","default_branch":"main"}`)); err != nil {
 			t.Errorf("write project response: %v", err)
 		}
 	})
@@ -76,8 +76,12 @@ func TestProjectsGet(t *testing.T) {
 	if err := runCmd(t, d, "projects", "get", "demo"); err != nil {
 		t.Fatal(err)
 	}
-	if got := out.String(); !strings.Contains(got, "Slug:       demo") {
+	got := out.String()
+	if !strings.Contains(got, "Slug:       demo") {
 		t.Fatalf("unexpected output: %q", got)
+	}
+	if !strings.Contains(got, "Default branch: main\n") {
+		t.Fatalf("output = %q, want the default branch", got)
 	}
 }
 
