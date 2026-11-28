@@ -1,5 +1,6 @@
 import {
   POLL_MS,
+  useChangeGate,
   useFinding,
   useFindingEvents,
   useGateStatus,
@@ -13,7 +14,12 @@ import { TOUCH_TARGET } from "@/components/inlineLink";
 import { Section } from "@/components/Section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UpdatedHint } from "@/components/UpdatedHint";
-import { changeViewBackPath, entryModeFromSearch, findingsListSearch } from "@/lib/entryMode";
+import {
+  changeScopeFromSearch,
+  changeViewBackPath,
+  entryModeFromSearch,
+  findingsListSearch,
+} from "@/lib/entryMode";
 import { analysisStateLabel, isReachabilityState } from "@/lib/enums";
 import { blocksGate, blocksGateSentence } from "@/lib/gate";
 import { waiverAction } from "@/lib/waiverRequest";
@@ -43,6 +49,12 @@ import { VerifyFixSection } from "./finding-detail/VerifyFixSection";
 import { WaiverControl } from "./finding-detail/WaiverControl";
 import { WhereItOccurs } from "./finding-detail/WhereItOccurs";
 
+/**
+ * The header ends in the page rule, so the block right under it draws no hairline of its own. Two
+ * rules 30px apart read as an empty tab strip.
+ */
+const UNDER_PAGE_RULE = "[&>:first-child]:border-t-0 [&>:first-child]:pt-0";
+
 /** Where "Back to findings" goes: the list page the user came from, if known. */
 function backToFindingsPath(slug: string, state: unknown): string {
   return `/${slug}/findings${findingsListSearch(state) ?? ""}`;
@@ -62,14 +74,27 @@ export function FindingDetail() {
     error,
     refetch,
   } = useFinding(findingId ?? "", poll);
-  const { data: gate } = useGateStatus(slug ?? "");
+  const mode = entryModeFromSearch(location.search);
+  // Opened from a change's blocker, the finding is judged with that change's gate, the verdict the
+  // change view showed. A change gate that cannot be read (its reports were deleted) falls back to
+  // the project's, the gate the page used before.
+  const changeScope = mode === "unblock" ? changeScopeFromSearch(location.search) : null;
+  const changeGate = useChangeGate(
+    slug ?? "",
+    changeScope?.commit,
+    changeScope?.projectWide,
+    changeScope?.severity,
+    changeScope?.branch,
+  );
+  const { data: projectGate } = useGateStatus(slug ?? "");
+  const judgingChange = changeScope !== null && !changeGate.isError;
+  const gate = judgingChange ? changeGate.data : projectGate;
   const { data: project, isLoading: projectLoading } = useProject(slug ?? "");
   const pendingWaivers = useWaivers(slug ?? "", ["pending"]);
   const pendingTriage = usePendingTriage(findingId ?? "");
   const [waiverOpen, setWaiverOpen] = useState(false);
   // The page's one polite live region: save results and queue moves are spoken here.
   const [announcement, setAnnouncement] = useState("");
-  const mode = entryModeFromSearch(location.search);
   // Opened from the findings list, J and K walk that filtered list. A pasted link has no list.
   const queue = useFindingQueue(
     slug ?? "",
@@ -127,7 +152,7 @@ export function FindingDetail() {
   const shown = pendingTriage
     ? { ...finding, analysis_state: pendingTriage.analysisState }
     : finding;
-  const gateResult = blocksGate(finding, pendingTriage ? undefined : gate);
+  const gateResult = blocksGate(finding, pendingTriage ? undefined : gate, { judgingChange });
   const currentGate = blocksGateSentence(gateResult);
   const waiverPending = (Array.isArray(pendingWaivers.data) ? pendingWaivers.data : []).some((
     waiver,
@@ -243,7 +268,7 @@ export function FindingDetail() {
 
       {mode === "unblock" || cannotDecide
         ? (
-          <div className="mt-2 max-w-3xl">
+          <div className={`mt-2 max-w-3xl ${UNDER_PAGE_RULE}`}>
             <FixFirst finding={finding} />
 
             <WhereItOccurs finding={finding} />
@@ -272,7 +297,7 @@ export function FindingDetail() {
         )
         : (
           <div className="mt-2 grid gap-x-10 lg:grid-cols-[minmax(0,1fr)_17rem]">
-            <div className="min-w-0">
+            <div className={`min-w-0 ${UNDER_PAGE_RULE}`}>
               {decideSection}
 
               <HowToFix finding={finding} />
@@ -297,7 +322,10 @@ export function FindingDetail() {
               </DetailsDisclosure>
             </div>
 
-            <aside aria-label="About this finding" className="mt-8 grid content-start gap-5">
+            <aside
+              aria-label="About this finding"
+              className={`mt-8 grid content-start gap-5 ${UNDER_PAGE_RULE}`}
+            >
               <AssigneeControl finding={shown} slug={slug ?? ""} />
               <MetadataGrid finding={shown} />
             </aside>
