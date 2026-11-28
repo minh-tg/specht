@@ -575,6 +575,11 @@ releases.
   answered `change_report: false` for an identical upload it replayed, so the adapter took the
   project's report-only verdict and let a branch push that introduced a blocker pass on "Re-run
   failed jobs".
+- The change page waits for every scanner of the previous commit, also one whose report of that
+  commit landed after this commit's first report. Before, a slow Semgrep of the previous push that
+  finished after this push's Trivy was not expected, and the page said "Nothing to do here" before
+  Semgrep reported on this commit. A late or re-run report of an older commit no longer makes that
+  commit count as the previous one.
 - The change page compares report times as instants. The server writes them with its local offset
   and trims trailing zeros of the fraction, and the page compared the text, so across a
   daylight-saving change, or between `.1Z` and `.15Z`, it took an older report for the newer one. A
