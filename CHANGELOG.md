@@ -504,6 +504,13 @@ releases.
 
 ### Fixed
 
+- A finding opened from a change's blocker is judged with that change's gate, the verdict the change
+  view showed. Before, the finding page used the project gate of the default branch, so a blocker
+  seen only on the change's branch read "does not block (only on an unmerged branch)" and its
+  Request waiver button was off. The link now names the commit, and the scope and severity of the
+  CI link, so it also works when opened in a new tab. Findings opened from existing debt keep the
+  project gate, which is the gate they block.
+
 - A change page with a waiver request waiting asks for the waivers and the gate again every 20
   seconds, so a tab left open learns that a manager approved it. Before, it stayed blocked until a
   reload or a window focus.
