@@ -554,6 +554,12 @@ releases.
   findings block again". The expiry sweep rejects such a request, but the store dropped the status
   the sweep returned, so the notifier took every expired request for an approved waiver and
   announced the end of a waiver that was never in force.
+- `specht-adapter` fails a `changes_only` rerun the way the first run failed. When a push build of
+  a branch uploaded the same report again and the server answered `409 duplicate_report`, the
+  answer named no report, so the adapter could not ask what the report introduced and passed on the
+  existing debt after the first run had failed on a new blocker. It now asks the introduced-only
+  gate of the commit when the upload names a base other than its branch, and exits 2 when the
+  commit has no stored report. A build of the default branch still only reports its debt.
 - A project's only manager can approve their own waiver request with a note. Before, nobody could
   approve it unless a global admin stepped in. The approval is marked self-approved, as a global
   admin's is. Anyone else on the project with manager or admin rights, directly or through a team, or a
