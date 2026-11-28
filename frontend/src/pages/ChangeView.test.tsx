@@ -1134,8 +1134,9 @@ describe("ChangeView waiver path", () => {
     renderPage();
     await loadedLedger();
 
-    expect(await waiverBlock().findByText(new RegExp(headline.replace(/\./g, "\\."))))
-      .toBeInTheDocument();
+    // Escape every RegExp metacharacter, backslash included, so a headline matches as literal text.
+    const literal = headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(await waiverBlock().findByText(new RegExp(literal))).toBeInTheDocument();
     expect(screen.getAllByText(chip).length).toBeGreaterThan(0);
     expect(openEntry().getByRole("button", { name: "Request again" })).toBeEnabled();
     expect(screen.getByText("BLOCKED")).toBeInTheDocument();
