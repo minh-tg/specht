@@ -243,12 +243,15 @@ type PasswordResetLink struct {
 
 // Project is a scan project (the top-level tenant of findings and reports).
 type Project struct {
-	ID          string    `json:"id"`
-	Slug        string    `json:"slug"`
-	Name        string    `json:"name"`
-	Description *string   `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          string  `json:"id"`
+	Slug        string  `json:"slug"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	// DefaultBranch is the branch whose reports are the baseline for pull
+	// requests; nil when the project has none.
+	DefaultBranch *string   `json:"default_branch"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 	// Role is the caller's effective role (admin, manager or member) when a
 	// person reads a single project; empty for API keys and in lists.
 	Role        string              `json:"role,omitempty"`
@@ -272,6 +275,18 @@ type CreateProjectRequest struct {
 	Name        string `json:"name"`
 	Slug        string `json:"slug"`
 	Description string `json:"description,omitempty"`
+	// DefaultBranch is the branch whose reports are the baseline for pull
+	// requests. Empty leaves the project without one.
+	DefaultBranch string `json:"default_branch,omitempty"`
+}
+
+// UpdateProjectRequest changes a project. A nil field is left out of the
+// request and stays unchanged; a pointer to "" clears the description or the
+// default branch.
+type UpdateProjectRequest struct {
+	Name          *string `json:"name,omitempty"`
+	Description   *string `json:"description,omitempty"`
+	DefaultBranch *string `json:"default_branch,omitempty"`
 }
 
 // Finding is a deduplicated vulnerability finding within a project.

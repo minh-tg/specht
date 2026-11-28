@@ -84,7 +84,7 @@ func TestProjects(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, projects, 1)
 
-	p, err := cl.CreateProject("New", "new-app", "")
+	p, err := cl.CreateProject(CreateProjectRequest{Name: "New", Slug: "new-app"})
 	require.NoError(t, err)
 	assert.Equal(t, "new-app", p.Slug)
 

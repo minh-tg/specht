@@ -266,9 +266,9 @@ func (c *Client) RevokeAPIKey(project, keyID string) error {
 
 // Projects.
 
-func (c *Client) CreateProject(name, slug, description string) (*Project, error) {
+func (c *Client) CreateProject(req CreateProjectRequest) (*Project, error) {
 	var resp Project
-	if err := c.do(context.Background(), "POST", "/api/v1/projects", CreateProjectRequest{Name: name, Slug: slug, Description: description}, &resp); err != nil {
+	if err := c.do(context.Background(), "POST", "/api/v1/projects", req, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
@@ -938,18 +938,12 @@ func (c *Client) UpdateEnvironment(projectSlug, environmentID string, settings E
 	return &resp, nil
 }
 
-// UpdateProject changes a project's name or description. A nil argument leaves that
-// field as it is; a pointer to "" clears the description.
-func (c *Client) UpdateProject(slug string, name, description *string) (*Project, error) {
-	body := map[string]any{}
-	if name != nil {
-		body["name"] = *name
-	}
-	if description != nil {
-		body["description"] = *description
-	}
+// UpdateProject changes a project's name, description or default branch. A nil
+// field leaves it as it is; a pointer to "" clears the description or the
+// default branch.
+func (c *Client) UpdateProject(slug string, req UpdateProjectRequest) (*Project, error) {
 	var resp Project
-	if err := c.do(context.Background(), "PUT", apiProjectsPrefix+url.PathEscape(slug), body, &resp); err != nil {
+	if err := c.do(context.Background(), "PUT", apiProjectsPrefix+url.PathEscape(slug), req, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
