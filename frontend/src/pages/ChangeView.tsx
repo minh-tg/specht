@@ -32,6 +32,7 @@ import {
   commitScans,
   existingBlockers,
   missingScanners,
+  reportedBefore,
   shortCommit,
 } from "@/pages/change-view/resolve";
 import { useEarlierGate } from "@/pages/change-view/useEarlierGate";
@@ -167,7 +168,7 @@ export function ChangeView() {
   };
 
   // Watching for the next scan runs for as long as the page shows a judged commit on a branch. A
-  // newer report of this commit is another scanner's and joins the page. A newer report of another
+  // newer report of this commit is another scanner's and joins the page. A newer report of a later
   // commit ends the watch once it is final, and the page moves to its change.
   const online = useOnline();
   const newestHere = scans?.reports[0];
@@ -191,7 +192,11 @@ export function ChangeView() {
     && branchReportsQuery.isError;
   const newer = signal.newer;
   const joined = newer !== null && !!sha && scannedCommit(newer, sha) ? newer : null;
-  const elsewhere = newer !== null && !joined ? newer : null;
+  // A report of a commit the branch had before this one, such as a re-run of an older commit's CI,
+  // is not a newer change: the page neither shows it as scanning nor moves to it.
+  const earlier = newer !== null && !joined && !!scans && !!newer.commit_sha
+    && reportedBefore(branchReportsQuery.data, scans, newer.commit_sha);
+  const elsewhere = newer !== null && !joined && !earlier ? newer : null;
   const scanningNewer = elsewhere !== null && isReportInProgress(elsewhere.status);
   const landed = elsewhere !== null && !scanningNewer ? elsewhere : null;
   const watch: WatchState | undefined = signal.watching

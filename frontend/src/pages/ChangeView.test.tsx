@@ -1444,6 +1444,41 @@ describe("ChangeView watching for the next scan", () => {
     expect(signalCalls()).toBeGreaterThan(before);
   });
 
+  it("stays on the change when an earlier commit of the branch is scanned again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const EARLIER_SHA = "3333333333333333333333333333333333333333";
+    branchReports = [
+      report(),
+      report({ id: "e1", commit_sha: EARLIER_SHA, created_at: "2024-12-31T00:00:00Z" }),
+    ];
+    renderPage();
+    await screen.findByRole("list", { name: "Blocking findings" });
+
+    // Someone re-runs the earlier commit's CI.
+    signalReports = [
+      report({
+        id: "e2",
+        commit_sha: EARLIER_SHA,
+        status: "processing",
+        created_at: "2025-01-02T00:00:00Z",
+      }),
+    ];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_100);
+    });
+    expect(screen.queryByText("SCANNING")).not.toBeInTheDocument();
+
+    signalReports = [
+      report({ id: "e2", commit_sha: EARLIER_SHA, created_at: "2025-01-02T00:00:00Z" }),
+    ];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_100);
+    });
+
+    expect(screen.getByTestId("where")).toHaveTextContent(`/acme/changes/${FULL_SHA}`);
+    expect(screen.getByText("BLOCKED")).toBeInTheDocument();
+  });
+
   it("ignores an older report on the branch", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderPage();
