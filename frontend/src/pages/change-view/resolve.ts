@@ -1,4 +1,4 @@
-import { scannedCommit } from "@/lib/commit";
+import { reportInstant, scannedCommit } from "@/lib/commit";
 import { reportToolLabel } from "@/lib/reportTool";
 import { isReportInProgress } from "@/lib/verdict";
 import type { FindingLocation, FindingRemediation, FindingSuggestion, Report } from "@/types/api";
@@ -88,14 +88,11 @@ export function missingScanners(
   branchReports: readonly Report[] | undefined,
   scans: CommitScans,
 ): string[] {
-  const start = scans.reports.reduce(
-    (oldest, report) => report.created_at < oldest ? report.created_at : oldest,
-    scans.reports[0]?.created_at ?? "",
-  );
+  const start = Math.min(...scans.reports.map((report) => reportInstant(report.created_at)));
   const earlier = (branchReports ?? [])
     .filter((report) =>
       !!report.commit_sha && report.commit_sha.toLowerCase() !== scans.sha
-      && report.created_at < start
+      && reportInstant(report.created_at) < start
     )
     .sort(newestFirst);
   const previous = earlier[0]?.commit_sha?.toLowerCase();
@@ -109,9 +106,13 @@ export function missingScanners(
   return [...expected].filter((name) => !here.has(name)).sort((a, b) => a.localeCompare(b));
 }
 
+/** Newest report first by the instant it was created, then by id so equal times keep one order. */
 function newestFirst(a: Report, b: Report): number {
-  if (a.created_at === b.created_at) return a.id < b.id ? 1 : -1;
-  return a.created_at < b.created_at ? 1 : -1;
+  const at = reportInstant(a.created_at);
+  const bt = reportInstant(b.created_at);
+  if (at !== bt) return at < bt ? 1 : -1;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? 1 : -1;
 }
 
 /**

@@ -4,6 +4,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VerdictBadge } from "@/components/VerdictBadge";
 import { codeSource, pullRequestUrl } from "@/lib/codeLinks";
+import { reportInstant } from "@/lib/commit";
 import { andList, formatClockTime, pluralize } from "@/lib/format";
 import { reportToolLabel } from "@/lib/reportTool";
 import { useDelayedFlag } from "@/lib/useDelayedFlag";
@@ -361,7 +362,9 @@ function ScannedBy(
       </FactItem>
     );
   }
-  const last = scans.reduce((newest, scan) => scan.created_at > newest.created_at ? scan : newest);
+  const last = scans.reduce((newest, scan) =>
+    reportInstant(scan.created_at) > reportInstant(newest.created_at) ? scan : newest
+  );
   return (
     <FactItem>
       Scanned by {andList(scans.map((scan) => reportToolLabel(scan)))},{" "}
