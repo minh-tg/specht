@@ -509,6 +509,9 @@ releases.
 
 ### Fixed
 
+- A pull request check that only reports, because of the project's gate mode, is titled "N
+  finding(s) would block (report only)". Before, a change-scoped check with blockers in that mode was
+  titled "N finding(s), none mappable to files", even when every finding had a file and line.
 - A finding opened from a change's blocker is judged with that change's gate, the verdict the change
   view showed. Before, the finding page used the project gate of the default branch, so a blocker
   seen only on the change's branch read "does not block (only on an unmerged branch)" and its
