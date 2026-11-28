@@ -504,6 +504,11 @@ releases.
 
 ### Fixed
 
+- A change page with a waiver request waiting asks for the waivers and the gate again every 20
+  seconds, so a tab left open learns that a manager approved it. Before, it stayed blocked until a
+  reload or a window focus.
+- A rejected finding in a fix group on the change page shows the reviewer's note. It was on the
+  Waivers tab only, so a developer asked again with the same reason.
 - The change page reads the commit's verdict again when a scanner that was still processing
   completes. Before, it kept "Nothing new in this commit blocks this change" after a slow scanner
   finished with a blocker, until a reload.
