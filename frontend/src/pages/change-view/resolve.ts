@@ -81,29 +81,51 @@ export function commitScans(
 
 /**
  * Scanners that reported on the branch's previous scanned commit but have sent nothing for this one:
- * their CI step most likely has not finished. Only the commit just before counts, so a scanner taken
- * out of the pipeline drops off after one push. Empty for the first commit of a branch.
+ * their CI step most likely has not finished. The previous commit is the one whose first report on
+ * the branch came last before this commit's first report, and each of its reports counts whenever
+ * it landed: a slow scanner of the previous push that reports after this commit's first scan still
+ * runs on this branch. Only the commit just before counts, so a scanner taken out of the pipeline
+ * drops off after one push. Empty for the first commit of a branch.
  */
 export function missingScanners(
   branchReports: readonly Report[] | undefined,
   scans: CommitScans,
 ): string[] {
   const start = Math.min(...scans.reports.map((report) => reportInstant(report.created_at)));
-  const earlier = (branchReports ?? [])
-    .filter((report) =>
-      !!report.commit_sha && report.commit_sha.toLowerCase() !== scans.sha
-      && reportInstant(report.created_at) < start
-    )
-    .sort(newestFirst);
-  const previous = earlier[0]?.commit_sha?.toLowerCase();
+  let previous: string | undefined;
+  let previousAt = Number.NEGATIVE_INFINITY;
+  for (const [sha, at] of firstReportedAt(branchReports)) {
+    if (sha === scans.sha || at >= start) continue;
+    if (previous === undefined || at > previousAt || (at === previousAt && sha > previous)) {
+      previous = sha;
+      previousAt = at;
+    }
+  }
   if (!previous) return [];
   const here = new Set(scans.reports.map((report) => reportToolLabel(report)));
   const expected = new Set(
-    earlier
+    (branchReports ?? [])
       .filter((report) => report.commit_sha?.toLowerCase() === previous)
       .map((report) => reportToolLabel(report)),
   );
   return [...expected].filter((name) => !here.has(name)).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * When each commit in a list of reports was first reported, as epoch milliseconds by lower-case
+ * SHA. On a branch this follows the order the commits were first scanned in, which a late or re-run
+ * report of an older commit does not change.
+ */
+function firstReportedAt(reports: readonly Report[] | undefined): Map<string, number> {
+  const firsts = new Map<string, number>();
+  for (const report of reports ?? []) {
+    const sha = report.commit_sha?.toLowerCase();
+    if (!sha) continue;
+    const at = reportInstant(report.created_at);
+    const known = firsts.get(sha);
+    if (known === undefined || at < known) firsts.set(sha, at);
+  }
+  return firsts;
 }
 
 /** Newest report first by the instant it was created, then by id so equal times keep one order. */

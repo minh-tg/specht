@@ -385,6 +385,33 @@ describe("missingScanners", () => {
     expect(missingScanners([before("semgrep", PREV, "2025-01-04T00:00:00Z")], scans)).toEqual([]);
   });
 
+  it("expects a scanner of the previous commit whose report landed after this commit's", () => {
+    const scans = commitScans([here("trivy")], "abcdef1");
+    if (!scans) throw new Error("no scans");
+    const branch = [
+      here("trivy"),
+      before("trivy", PREV, "2025-01-04T00:00:00Z"),
+      // The previous push's slow scanner finished after this commit's first report.
+      before("semgrep", PREV, "2025-01-05T00:10:00Z"),
+    ];
+
+    expect(missingScanners(branch, scans)).toEqual(["semgrep"]);
+  });
+
+  it("takes the previous commit from its first report, not from a late one of an older commit", () => {
+    const scans = commitScans([here("trivy"), here("semgrep")], "abcdef1");
+    if (!scans) throw new Error("no scans");
+    const branch = [
+      before("trivy", PREV, "2025-01-04T00:00:00Z"),
+      before("semgrep", PREV, "2025-01-04T00:01:00Z"),
+      before("trivy", OLDER, "2025-01-03T00:00:00Z"),
+      // A re-run of the older commit lands between the previous commit and this one.
+      before("checkov", OLDER, "2025-01-04T12:00:00Z"),
+    ];
+
+    expect(missingScanners(branch, scans)).toEqual([]);
+  });
+
   it("finds the previous commit across a change of the server's offset", () => {
     // This commit's report is 06:10 UTC; the previous commit's are 05:50 and 05:55 UTC, written
     // before the offset changed, so as text they read as later.
