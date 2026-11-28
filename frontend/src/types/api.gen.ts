@@ -4491,7 +4491,10 @@ export interface operations {
        *     session's absolute lifetime (`refresh_failed`). A token that was
        *     already used answers `refresh_reused` and revokes the sign-in it
        *     belongs to, successor included, but not the user's other devices.
-       *     The client should sign the user out and say the session ended.
+       *     A revoked token of an account an admin deactivated answers
+       *     `account_disabled`, since deactivating ends every sign-in and the
+       *     next refresh is not a replay. The client should sign the user out
+       *     and say which of these happened.
        */
       401: {
         headers: {
@@ -5501,6 +5504,8 @@ export interface operations {
         assignee?: string;
         /** @description Comma list of scanner names, as reports are stored under (`tool_name`). Keeps the findings a report of one of them observed. Matched in lower case, at most 32 names. */
         scanner?: string;
+        /** @description `true` keeps the findings the project verdict counts as blocking, the `blocked_by` of `GET /projects/{slug}/gate` with no parameters. The other filters still apply. */
+        blocks_gate?: boolean;
         /** @description `default` keeps findings that count toward the project verdict. `change` keeps those seen only on change branches, which the verdict leaves out. Absent keeps both. */
         branch_scope?: "default" | "change";
         /** @description Text to find in the title or the fingerprint, which carries the CVE id and package for dependency findings. Case-insensitive, matched literally, at most 100 characters. */
