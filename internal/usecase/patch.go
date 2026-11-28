@@ -31,7 +31,12 @@ func (u *Usecases) PreviewPatch(ctx context.Context, findingID string) (*patch.O
 	}
 	var fixSummary, fixURL, tool string
 	if detail.Remediation != nil {
-		fixSummary, fixURL = detail.Remediation.Summary, detail.Remediation.URL
+		fixURL = detail.Remediation.URL
+		// A fallback summary is placeholder text for the finding page, not the scanner's fix;
+		// passed on, it would read as advice the scanner gave.
+		if !detail.Remediation.Fallback {
+			fixSummary = detail.Remediation.Summary
+		}
 	}
 	if detail.Suggestion != nil {
 		tool = detail.Suggestion.Source
