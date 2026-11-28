@@ -38,6 +38,8 @@ export interface Outstanding {
   readonly failed: readonly string[];
   /** They reported on the branch's previous commit and have sent nothing for this one yet. */
   readonly missing?: readonly string[];
+  /** The branch's reports could not be read, so `missing` may leave out a scanner. */
+  readonly unchecked?: boolean;
 }
 
 export interface ChangeHeroProps {
@@ -330,6 +332,13 @@ function outstandingText(outstanding: Outstanding | undefined, commit: string): 
       `No report for ${shortCommit(commit)} yet from ${
         andList(missing)
       }, which scanned the previous commit. More findings may block it.`,
+    );
+  }
+  if (outstanding?.unchecked) {
+    lines.push(
+      `Specht could not check which scanners of the previous commit still have to report on ${
+        shortCommit(commit)
+      }. More findings may block it.`,
     );
   }
   if (failed.length > 0) {
