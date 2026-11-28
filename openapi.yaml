@@ -401,7 +401,10 @@ paths:
             session's absolute lifetime (`refresh_failed`). A token that was
             already used answers `refresh_reused` and revokes the sign-in it
             belongs to, successor included, but not the user's other devices.
-            The client should sign the user out and say the session ended.
+            A revoked token of an account an admin deactivated answers
+            `account_disabled`, since deactivating ends every sign-in and the
+            next refresh is not a replay. The client should sign the user out
+            and say which of these happened.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -410,6 +413,8 @@ paths:
                   value: { error: { code: refresh_failed, message: invalid refresh token } }
                 reused:
                   value: { error: { code: refresh_reused, message: refresh token was already used } }
+                deactivated:
+                  value: { error: { code: account_disabled, message: this account was deactivated } }
 
   /api/v1/auth/resume:
     post:
@@ -1545,6 +1550,12 @@ paths:
             Comma list of scanner names, as reports are stored under (`tool_name`). Keeps the
             findings a report of one of them observed. Matched in lower case, at most 32 names.
           schema: { type: string, example: "trivy,semgrep" }
+        - name: blocks_gate
+          in: query
+          description: >-
+            `true` keeps the findings the project verdict counts as blocking, the `blocked_by` of
+            `GET /projects/{slug}/gate` with no parameters. The other filters still apply.
+          schema: { type: boolean, default: false }
         - name: branch_scope
           in: query
           description: >-
@@ -4072,7 +4083,7 @@ components:
         interval_seconds: { type: integer, description: The project's own polling interval. }
         default_interval_seconds: { type: integer, description: What a reset returns the interval to. }
         min_interval_seconds: { type: integer, description: The shortest interval the server accepts. }
-        max_interval_seconds: { type: integer, description: The longest interval the server accepts, seven days. }
+        max_interval_seconds: { type: integer, description: "The longest interval the server accepts, seven days." }
         server_enabled: { type: boolean, description: Whether the server runs the watcher at all. }
         effective_enabled: { type: boolean, description: "`enabled` and `server_enabled`: whether the project is polled." }
         effective_interval_seconds: { type: integer }
@@ -4169,7 +4180,7 @@ components:
       type: object
       required: [link, expires_at]
       properties:
-        link: { type: string, description: A path on this instance, for example `/reset/abc`. }
+        link: { type: string, description: "A path on this instance, for example `/reset/abc`." }
         expires_at: { type: string, format: date-time }
 
     ChangePasswordRequest:
@@ -4267,7 +4278,7 @@ components:
       required: [request_waiver, manage_waivers, approve_waivers, self_approve_waivers, manage_members, manage_ci, triage, upload_reports]
       properties:
         request_waiver: { type: boolean, description: Ask for a waiver. Every project member. }
-        manage_waivers: { type: boolean, description: Create, edit, delete and toggle waivers. }
+        manage_waivers: { type: boolean, description: "Create, edit, delete and toggle waivers." }
         approve_waivers: { type: boolean, description: Approve or reject waiver requests. }
         self_approve_waivers:
           type: boolean
@@ -4275,8 +4286,8 @@ components:
             Approve the caller's own waiver requests. True for a global admin,
             and for a manager when nobody else can decide the project's
             requests; that manager has to give a note.
-        manage_members: { type: boolean, description: Add and remove members, up to the caller's own role. }
-        manage_ci: { type: boolean, description: Create, list and revoke the project's API keys. }
+        manage_members: { type: boolean, description: "Add and remove members, up to the caller's own role." }
+        manage_ci: { type: boolean, description: "Create, list and revoke the project's API keys." }
         triage: { type: boolean, description: Change analysis state and reachability. }
         upload_reports: { type: boolean, description: Upload scan reports by hand. The same roles CI ingest admits (admin and manager). }
 
@@ -4296,6 +4307,16 @@ components:
           type: string
           maxLength: 2000
           description: At most 2000 characters after trimming. Line breaks and tabs are allowed, other control characters are not. Otherwise 400 `invalid_field`.
+        default_branch:
+          type: string
+          maxLength: 255
+          example: main
+          description: |
+            The branch whose reports serve as the baseline for pull requests,
+            stored with the project (see `Project.default_branch`). Omit it or
+            send an empty string to leave it unset. Surrounding spaces are
+            trimmed. More than 255 bytes or a control character is refused
+            with 400 `invalid_field` and no project is created.
 
     UpdateProjectRequest:
       type: object
@@ -4350,7 +4371,7 @@ components:
           description: File extensions the upload page accepts for this format.
         command: { type: string, example: "semgrep scan --sarif -o semgrep.sarif", description: How to produce the file. }
         tested_with: { type: string, example: Semgrep 1.172.0, description: The tool version the parser was checked against. }
-        note: { type: string, description: Something a person should know, such as a limit of the tool. }
+        note: { type: string, description: "Something a person should know, such as a limit of the tool." }
 
     IngestRequest:
       type: object
@@ -4635,7 +4656,11 @@ components:
           description: Who owns this finding. Absent means nobody does.
           properties:
             user_id: { type: string, format: uuid }
-            name: { type: string }
+            name:
+              type: string
+              description: >-
+                The display name, or the email address when none is set. Empty for an API key,
+                which reads no names, as from the member list.
         only_on_branches:
           type: array
           items: { type: string }
@@ -4669,10 +4694,25 @@ components:
     Remediation:
       type: object
       properties:
-        summary: { type: string }
-        url: { type: string, format: uri }
+        summary:
+          type: string
+          description: >-
+            The scanner's fix text, or an upgrade built from the fixed version it reported. When
+            `fallback` is true it is a label for the finding kind instead, not a fix.
+        url:
+          type: string
+          format: uri
+          description: >-
+            The scanner's page for the rule or policy behind the finding, such as a SARIF rule's
+            `helpUri`, a Semgrep registry page or a Checkov guideline. Always an absolute http or
+            https URL; a report that names anything else gets no `url`. It can come with
+            `fallback` true when the scanner named the page but gave no fix text.
         source: { type: string }
-        fallback: { type: boolean }
+        fallback:
+          type: boolean
+          description: >-
+            True when the scanner supplied no fix text and `summary` is the label for the finding
+            kind. A `url` next to it is still the scanner's own.
 
     Location:
       type: object
@@ -5420,8 +5460,8 @@ components:
         user_id: { type: string, format: uuid }
         role: { type: string, enum: [admin, manager, member] }
         created_at: { type: string, format: date-time }
-        email: { type: string, format: email, description: The member's address. Sent to a signed-in person only, never to an API key. }
-        display_name: { type: string, description: The member's display name, when they have one. Sent to a signed-in person only, never to an API key. }
+        email: { type: string, format: email, description: "The member's address. Sent to a signed-in person only, never to an API key." }
+        display_name: { type: string, description: "The member's display name, when they have one. Sent to a signed-in person only, never to an API key." }
 
     MemberSuggestion:
       type: object
@@ -5429,7 +5469,7 @@ components:
       properties:
         user_id: { type: string, format: uuid }
         email: { type: string, format: email }
-        display_name: { type: string, description: The person's self-chosen display name, empty when they have none. Show it as secondary text; the email identifies the person. }
+        display_name: { type: string, description: "The person's self-chosen display name, empty when they have none. Show it as secondary text; the email identifies the person." }
 
     Environment:
       type: object
@@ -5555,7 +5595,7 @@ components:
             the gate's `blocking_count`: open findings at or above the policy's
             severity floor, admitted by source policy, not exempted by a
             reachability assessment and not covered by an approved waiver.
-        waiver_count: { type: integer, description: Approved, enabled waivers only. }
+        waiver_count: { type: integer, description: "Approved, enabled waivers only." }
         pending_waiver_count: { type: integer, description: Waiver requests waiting for a decision. }
         report_count: { type: integer }
         by_severity:
@@ -5724,7 +5764,7 @@ components:
           description: |
             `scan_report`: a scanner's report. `watcher`: the CVE watcher's OSV advisory.
             `provider`: an external CVE detail provider. `feed`: the EPSS or KEV feed.
-        tool: { type: string, description: The scanner, for scan_report and watcher. }
+        tool: { type: string, description: "The scanner, for scan_report and watcher." }
         report_id: { type: string, format: uuid }
         observed_at: { type: string, format: date-time }
         provider: { type: string, description: "The provider or feed: nvd, vulncheck, osv, epss or kev." }
@@ -5774,7 +5814,7 @@ components:
         listed: { type: boolean }
         date_added: { type: [string, "null"], format: date }
         due_date: { type: [string, "null"], format: date }
-        known_ransomware_use: { type: [string, "null"], description: As the KEV catalog spells it, Known or Unknown. }
+        known_ransomware_use: { type: [string, "null"], description: "As the KEV catalog spells it, Known or Unknown." }
         provenance: { $ref: "#/components/schemas/CveProvenance" }
 
     CveCwe:

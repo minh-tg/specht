@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	urlpkg "net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -135,10 +136,12 @@ type FindingContextResponse struct {
 // RemediationResponse is one finding's fix guidance with its provenance.
 type RemediationResponse struct {
 	Summary string `json:"summary,omitempty"`
-	URL     string `json:"url,omitempty"`
+	// URL is the scanner's page for the rule or policy, always http or
+	// https. It can come with Fallback set.
+	URL string `json:"url,omitempty"`
 	// Source names the scanner whose observation supplied the guidance.
 	Source string `json:"source,omitempty"`
-	// Fallback is true when the source supplied nothing and the section
+	// Fallback is true when the source supplied no fix text and Summary
 	// is a kind-level label instead of tool guidance.
 	Fallback bool `json:"fallback,omitempty"`
 }
@@ -175,16 +178,20 @@ type SuggestionResponse struct {
 }
 
 // suggestionFromEvidence builds the remediation suggestion from persisted
-// dimensions plus the assembled remediation section. The fix summary and
-// URL come from source guidance when present (rem.Fallback marks their
-// absence, in which case only dims feed the model).
+// dimensions plus the assembled remediation section. The fix summary comes
+// from source guidance when present (rem.Fallback marks the kind-level label,
+// which is not a fix). The URL is the scanner's own whether or not the summary
+// is the label.
 func suggestionFromEvidence(f port.Finding, dims []port.FindingDimension, tool string, rem *RemediationResponse) *SuggestionResponse {
 	in := remediate.Input{
 		FindingID: f.ID, FindingKind: f.FindingKind, Title: f.CurrentTitle,
 		Dims: dimensionValues(dims), Tool: tool,
 	}
-	if rem != nil && !rem.Fallback {
-		in.FixSummary, in.FixURL = rem.Summary, rem.URL
+	if rem != nil {
+		in.FixURL = rem.URL
+		if !rem.Fallback {
+			in.FixSummary = rem.Summary
+		}
 	}
 	s := remediate.Suggest(in)
 	return &SuggestionResponse{
@@ -401,34 +408,51 @@ func changedFilesOpt(raw json.RawMessage) []string {
 	return files
 }
 
+// CreateProjectInput carries the fields of a new project.
+type CreateProjectInput struct {
+	Name        string
+	Slug        string
+	Description string
+	// DefaultBranch names the branch whose reports are the baseline for pull
+	// requests. Blank leaves it unset.
+	DefaultBranch string
+	// CreatorID is the global admin who becomes the project's first admin.
+	CreatorID string
+}
+
 // CreateProject creates a project and makes the authenticated global admin
 // its admin member, establishing the tenant-isolation invariant that every
 // project has an admin. Project-scoped API keys cannot create projects.
-func (u *Usecases) CreateProject(ctx context.Context, name, slug, description, creatorID string) (*ProjectResponse, error) {
+func (u *Usecases) CreateProject(ctx context.Context, in CreateProjectInput) (*ProjectResponse, error) {
 	ident := auth.ContextIdentity(ctx)
-	if ident == nil || ident.IsAPIKey || ident.Role != auth.RoleAdmin || ident.UserID != creatorID {
+	if ident == nil || ident.IsAPIKey || ident.Role != auth.RoleAdmin || ident.UserID != in.CreatorID {
 		return nil, ErrProjectAccessDenied
 	}
-	if err := validateProjectSlug(slug); err != nil {
+	if err := validateProjectSlug(in.Slug); err != nil {
 		return nil, err
 	}
-	if err := checkName("name", strings.TrimSpace(name)); err != nil {
+	if err := checkName("name", strings.TrimSpace(in.Name)); err != nil {
 		return nil, err
 	}
-	if err := checkDescription("description", strings.TrimSpace(description)); err != nil {
+	if err := checkDescription("description", strings.TrimSpace(in.Description)); err != nil {
+		return nil, err
+	}
+	defaultBranch, err := normalizeDefaultBranch(&in.DefaultBranch)
+	if err != nil {
 		return nil, err
 	}
 	p, err := u.deps.Stores.Projects.Create(ctx, port.CreateProjectInput{
-		Slug:                slug,
-		Name:                name,
-		Description:         description,
+		Slug:                in.Slug,
+		Name:                in.Name,
+		Description:         in.Description,
 		DeploymentThreshold: "high",
 		Settings:            []byte("{}"),
+		DefaultBranch:       defaultBranch,
 		// The creator becomes the first admin in the same transaction,
 		// under a lock on the creator's account, so a deactivation that
 		// races the request leaves either no project or a project whose
 		// admin row it found and handled.
-		AdminID: creatorID,
+		AdminID: in.CreatorID,
 	})
 	if err != nil {
 		switch {
@@ -439,7 +463,7 @@ func (u *Usecases) CreateProject(ctx context.Context, name, slug, description, c
 			// the account's next request gets.
 			return nil, ErrAccountDeactivated
 		}
-		return nil, fmt.Errorf("create project %q: %w", slug, err)
+		return nil, fmt.Errorf("create project %q: %w", in.Slug, err)
 	}
 	resp := toProject(p)
 	return &resp, nil
@@ -667,6 +691,9 @@ type FindingFilter struct {
 	// BranchScope is "default" for findings that count toward the project
 	// verdict, "change" for those seen only on change branches, empty for both.
 	BranchScope string
+	// BlocksGate keeps the findings the project verdict counts as blocking:
+	// the gate's blocked_by, judged the same way GET /gate judges it.
+	BlocksGate bool
 	// Sort is severity (default), first_seen, last_seen or title. Dir is asc
 	// or desc; empty means desc, except for title where it means asc.
 	Sort string
@@ -703,6 +730,14 @@ func (u *Usecases) ListFindings(ctx context.Context, projectSlug string, filter 
 		Scanners:       query.scanners,
 		SortKey:        query.sortKey,
 		SortDir:        query.sortDir,
+	}
+	if filter.BlocksGate {
+		decision, _, err := u.evaluateBranchGate(ctx, project, 0, "", "")
+		if err != nil {
+			return nil, 0, fmt.Errorf("evaluate gate for the list: %w", err)
+		}
+		scope.OnlyIDs = true
+		scope.IDs = decision.BlockedBy
 	}
 	page := scope
 	page.Limit = limit
@@ -773,9 +808,16 @@ func (u *Usecases) attachAssignees(ctx context.Context, findings []FindingRespon
 	if err != nil {
 		return fmt.Errorf("list finding assignees: %w", err)
 	}
+	// The name is the display name or the email address. An API key gets neither, as from the
+	// member list and peopleLabels.
+	ident := auth.ContextIdentity(ctx)
+	named := ident != nil && !ident.IsAPIKey
 	for i := range findings {
 		if a, ok := assignees[findings[i].ID]; ok {
-			findings[i].Assignee = &AssigneeResponse{UserID: a.UserID, Name: a.Name}
+			findings[i].Assignee = &AssigneeResponse{UserID: a.UserID}
+			if named {
+				findings[i].Assignee.Name = a.Name
+			}
 		}
 	}
 	return nil
@@ -1008,24 +1050,37 @@ type spechtMetadata struct {
 // guidance wins; otherwise a known fixed version supplies the upgrade path,
 // and a kind-level label marks the remaining gap explicitly instead of
 // inventing a fix.
+//
+// The URL is the scanner's page for the rule or policy (a SARIF helpUri, a
+// Checkov guideline). It is not a fix, so a URL without fix text keeps the
+// kind-level label as the summary, with Fallback set, and the URL next to it.
 func remediationFromMetadata(metadata json.RawMessage, tool, kind string, dims []port.FindingDimension) *RemediationResponse {
 	var doc spechtMetadata
 	if len(metadata) > 0 {
 		_ = json.Unmarshal(metadata, &doc)
 	}
-	if doc.Specht.Fix.Summary != "" || doc.Specht.Fix.URL != "" {
-		return &RemediationResponse{
-			Summary: doc.Specht.Fix.Summary,
-			URL:     doc.Specht.Fix.URL,
-			Source:  tool,
-		}
+	link := webLink(doc.Specht.Fix.URL)
+	if doc.Specht.Fix.Summary != "" {
+		return &RemediationResponse{Summary: doc.Specht.Fix.Summary, URL: link, Source: tool}
 	}
 	if kind == "sca" {
 		if summary, ok := scaRemediation(dims); ok {
-			return &RemediationResponse{Summary: summary, Source: tool}
+			return &RemediationResponse{Summary: summary, URL: link, Source: tool}
 		}
 	}
-	return &RemediationResponse{Summary: fixFallback(kind), Source: tool, Fallback: true}
+	return &RemediationResponse{Summary: fixFallback(kind), URL: link, Source: tool, Fallback: true}
+}
+
+// webLink returns raw when it is an absolute http or https URL, and "" for
+// anything else. Ingest already drops other links; this also covers rows
+// stored before it did, since the URL reaches an href, a pull request
+// annotation and notifications.
+func webLink(raw string) string {
+	u, err := urlpkg.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return raw
 }
 
 // scaRemediation derives an upgrade instruction from the fixed version

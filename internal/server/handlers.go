@@ -170,7 +170,7 @@ type (
 	}
 
 	ProjectUsecases interface {
-		CreateProject(ctx context.Context, name, slug, description, creatorID string) (*usecase.ProjectResponse, error)
+		CreateProject(ctx context.Context, in usecase.CreateProjectInput) (*usecase.ProjectResponse, error)
 		ListProjectMembers(ctx context.Context, projectSlug string) ([]usecase.ProjectMemberResponse, error)
 		AddProjectMember(ctx context.Context, projectSlug, userID, role string) (*usecase.ProjectMemberResponse, error)
 		AddProjectMemberByEmail(ctx context.Context, projectSlug, email, role string) (*usecase.ProjectMemberResponse, error)
@@ -861,6 +861,14 @@ func (h *Handler) ListFindings(w http.ResponseWriter, r *http.Request) {
 	}
 	filter.Search = r.URL.Query().Get("q")
 	filter.BranchScope = r.URL.Query().Get("branch_scope")
+	switch r.URL.Query().Get("blocks_gate") {
+	case "", "false":
+	case "true":
+		filter.BlocksGate = true
+	default:
+		respondError(w, http.StatusBadRequest, "invalid_query", "blocks_gate must be true or false")
+		return
+	}
 	filter.Assignee = r.URL.Query().Get("assignee")
 	if filter.Assignee == "me" {
 		// A key has no person behind it, so it matches nobody's findings. An empty

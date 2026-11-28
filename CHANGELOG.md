@@ -25,6 +25,26 @@ releases.
   assigned to them. Each kind lists at most 50 items and `totals` counts all of them. `count`, the
   number for a badge, is the totals of the first three kinds plus the answers from the last three
   days. It keeps no read marks. A project key gets 403, since it has no person behind it.
+- A project that was scanned but has no default branch says so in its header: "No default branch is
+  set, so a pull request branch can count toward this verdict", with a link to Settings for a project
+  admin. Without one, a branch whose reports name no base counts toward the project verdict, so the
+  number could include findings only a pull request has, with nothing on the page to explain it. The
+  field in Settings no longer shows a grey `main` that looks like a saved value.
+- The finding page links a SAST finding's rule documentation, in a new tab, where it used to say
+  "follow the rule documentation" with nothing to follow. The link shows when the scanner named the
+  page, such as Semgrep's registry page for the rule; without one the text stays as it was.
+- A SAST finding carries its rule's documentation page. The SARIF and Semgrep scanners read the
+  rule's `helpUri` (`metadata.source` in Semgrep's `--json` output), which both dropped before, and
+  `GET /api/v1/findings/{id}` returns it as `remediation.url`. Without fix text the summary stays
+  the kind-level label with `fallback` true. A Checkov guideline now comes back the same way, where
+  `summary` used to be empty and the full finding page hid the link. A link that is not an absolute
+  http or https URL is dropped at ingest for every scanner and never returned, because the finding
+  page puts it in an href.
+- New projects start with a default branch. The new project form asks for it, filled in with
+  `main`, and `POST /api/v1/projects` takes `default_branch`: blank leaves it unset, and more than
+  255 bytes or a control character is 400 `invalid_field`. Before, the default branch could only be
+  set afterwards in Settings, so until someone did, every branch whose reports name no base counted
+  as the trunk and the verdict could include findings only a pull request had.
 - `GET /projects/{slug}/gate?introduced_only=true&commit=<sha>` judges a whole commit: the findings
   that every completed report of the commit introduced, whichever scanner sent it. This is the
   verdict of the pull-request check for that commit. A commit with no completed report answers 404
@@ -32,6 +52,11 @@ releases.
 - The findings list can be narrowed to scanners. `GET /projects/{slug}/findings` takes `scanner`, a
   comma list of scanner names, and each listed finding carries `scanners`, the scanners whose reports
   observed it.
+- "2 findings block this project" in the project header is a link to exactly those findings. The
+  findings list has a "Blocks the gate" quick view and filter, and `GET /projects/{slug}/findings`
+  takes `blocks_gate=true`, which keeps the `blocked_by` of the project gate. Before this, the only
+  way to find the blockers was to scan the list by severity, where findings seen only on unmerged
+  branches sit among them.
 - The findings list has a scanner filter and a Scanner column, so one tool's findings can be triaged
   at a time. The filter lives in the URL like the others, and on a phone the scanner joins the line
   under each title.
@@ -216,6 +241,10 @@ releases.
 
 ### Changed
 
+- The GitHub Actions snippet on the CI setup page and in `examples/ci/github-actions.yml` grants
+  `checks: write`, so the gate publishes the "Specht Security Gate" check on the pull request.
+  Before, the permission was commented out, no check appeared, and branch protection had no check to
+  require. A workflow without the permission still gates through the job's exit code.
 - The change view judges the whole commit. Every scanner's reports of the commit count together,
   the verdict the pull-request check gives, so the Trivy step's link and the Gitleaks step's link
   show the same blockers. A `report` in the link now only picks which CI run the header links to.
@@ -514,6 +543,34 @@ releases.
 
 ### Fixed
 
+- A pull request check that only reports, because of the project's gate mode, is titled "N
+  finding(s) would block (report only)". Before, a change-scoped check with blockers in that mode was
+  titled "N finding(s), none mappable to files", even when every finding had a file and line.
+- A finding opened from a change's blocker is judged with that change's gate, the verdict the change
+  view showed. Before, the finding page used the project gate of the default branch, so a blocker
+  seen only on the change's branch read "does not block (only on an unmerged branch)" and its
+  Request waiver button was off. The link now names the commit, and the scope and severity of the
+  CI link, so it also works when opened in a new tab. Findings opened from existing debt keep the
+  project gate, which is the gate they block.
+
+- A change page with a waiver request waiting asks for the waivers and the gate again every 20
+  seconds, so a tab left open learns that a manager approved it. Before, it stayed blocked until a
+  reload or a window focus.
+- A rejected finding in a fix group on the change page shows the reviewer's note. It was on the
+  Waivers tab only, so a developer asked again with the same reason.
+- The change page reads the commit's verdict again when a scanner that was still processing
+  completes. Before, it kept "Nothing new in this commit blocks this change" after a slow scanner
+  finished with a blocker, until a reload.
+- The change page judges each target of a scanner on its own. A scanner that scans two images of a
+  commit no longer hides a failed or running scan of one image behind a clean scan of the other.
+- The finding page no longer draws a second rule under its header, which read as an empty tab
+  strip, and the fingerprint in the side list breaks after `:`, `/`, `|` and `@` instead of in the
+  middle of a word such as `npm`.
+- A person whose account an admin deactivated is told so. The next request of a tab that was open
+  reads a revoked sign-in, which the server took for a replayed token, so the sign-in page said the
+  token "was used twice" and to change the password. `POST /auth/refresh` now answers
+  `account_disabled`, and the page says an administrator deactivated the account. A sign-in revoked
+  for another reason, such as a password change on another device, still reads as a replay.
 - A rerun of a CI job gets the same exit code as the first run in `changes_only` mode. The server
   answered `change_report: false` for an identical upload it replayed, so the adapter took the
   project's report-only verdict and let a branch push that introduced a blocker pass on "Re-run
@@ -526,6 +583,34 @@ releases.
 - A Slack waiver notice escapes the heading. It names the person who acted, and a project member sets
   their own display name, so a name such as `<!channel>` pinged the whole channel and a name with a
   link rendered as a link sent by Specht.
+- A waiver given a new end date after its "ends within a week" warning is warned about again before
+  the new date. The server recorded that it had warned and never cleared the record when the
+  expiry changed, so an extended waiver ended without a second warning and its findings started
+  blocking without notice.
+- A waiver request that outlives its expiry without a decision no longer sends "Waiver ended, so its
+  findings block again". The expiry sweep rejects such a request, but the store dropped the status
+  the sweep returned, so the notifier took every expired request for an approved waiver and
+  announced the end of a waiver that was never in force.
+- `specht-adapter` says the gate would fail on a pull request under `report_only` that introduces a
+  blocker, and names the blockers the check counts. It printed "SPECHT SECURITY GATE: PASSED" while
+  the check it published concluded neutral: the run read only a failing check as a breach and
+  dropped the server's verdict. The run still exits 0.
+- `specht-adapter` fails a `changes_only` rerun the way the first run failed. When a push build of
+  a branch uploaded the same report again and the server answered `409 duplicate_report`, the
+  answer named no report, so the adapter could not ask what the report introduced and passed on the
+  existing debt after the first run had failed on a new blocker. It now asks the introduced-only
+  gate of the commit when the upload names a base other than its branch, and exits 2 when the
+  commit has no stored report. A build of the default branch still only reports its debt.
+- `GET /metrics` answers 404 with a plain-text body. Before, the web app's fallback served its HTML
+  page there with 200, so a Prometheus scrape looked configured and gathered nothing. Specht has no
+  metrics endpoint yet.
+- The compose file passes `SPECHT_BASE_URL`, `SSO_ALLOW_PRIVATE_ISSUER` and `GOMEMLIMIT` to the
+  server, and sets `GOMEMLIMIT` to `2700MiB`, about 90% of the default 3 GiB container limit.
+  Before, setting them in `deploy/.env.prod` did nothing: waiver notifications went out without a
+  link, an identity provider on a private address stayed refused, and without a soft limit the
+  garbage collector let the heap grow to twice its live size, which a large ingest could push past
+  the container limit. `scripts/compose-config-test.sh` now fails when a variable the server reads
+  is missing from the compose file.
 - A project's only manager can approve their own waiver request with a note. Before, nobody could
   approve it unless a global admin stepped in. The approval is marked self-approved, as a global
   admin's is. Anyone else on the project with manager or admin rights, directly or through a team, or a
@@ -690,6 +775,25 @@ releases.
 
 ### Security
 
+- The server refuses to start when `WATCHER_SLACK_URL` or `WATCHER_WEBHOOK_URL` is a plain `http`
+  URL to a host other than loopback, also with `WATCHER_ENABLE` off. Waiver notices use both
+  channels whether or not the watcher runs, but the URLs were checked only with the watcher on, so a
+  mistyped `http://` URL sent signed notices in clear text.
+
+- An API key reads a finding's assignee as an id with an empty `name`. Before, `assignee.name`
+  gave a key the person's display name, or their email address when they set none, while the member
+  list and waiver history give a key no names.
+
+- `POST /findings/bulk-analysis/undo` answers 404 when an id matches no finding, as it does for a
+  finding in a project the caller cannot see. Before, an unknown id came back as a per-item
+  `analysis_conflict` while a hidden finding answered 404, so any signed-in user could test which
+  finding ids exist in other projects.
+
+- The database init script refuses a `POSTGRES_PASSWORD` or `SPECHT_APP_DB_PASSWORD` that
+  contains `change-me` or `changeme`, in any case, and names the variable. Before, it refused only
+  an empty password, so a `deploy/.env.prod` copied from the example without editing ran Postgres
+  with the placeholder passwords published in the repository. The server already refused such a
+  `JWT_SECRET`.
 - The server and adapter are built with Go 1.27.4, which fixes GO-2026-6859: an HTTP/1 server
   could crash on a data race between `http.MaxBytesReader` and the request headers. Specht wraps
   request bodies in `MaxBytesReader`, so a client could take the server down. Go 1.27.3 was affected.

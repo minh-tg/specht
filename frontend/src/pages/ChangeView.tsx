@@ -24,6 +24,7 @@ import {
   StalledNotice,
   UncheckedNotice,
 } from "@/pages/change-view/ChangeNotice";
+import { ChangeScopeContext } from "@/pages/change-view/changeScope";
 import { carryPrevious, judgeCleared, readPrevious } from "@/pages/change-view/cleared";
 import { ClearedEnd } from "@/pages/change-view/ClearedEnd";
 import { ExistingDebt } from "@/pages/change-view/ExistingDebt";
@@ -36,7 +37,7 @@ import {
 import { useEarlierGate } from "@/pages/change-view/useEarlierGate";
 import { type WatchState, WatchStrip } from "@/pages/change-view/WatchStrip";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 export { MAX_BLOCKER_ROWS };
@@ -208,6 +209,22 @@ export function ChangeView() {
     : cleared?.kind === "open"
     ? cleared.ids.join(",")
     : "";
+
+  // The server's commit gate counts completed reports only. A report that was processing when the
+  // gate was read is not in that answer, so when one completes the page reads the gate again.
+  const completedKey = (scans?.reports ?? [])
+    .filter((scan) => scan.status === "completed")
+    .map((scan) => scan.id)
+    .sort()
+    .join(",");
+  const seenCompleted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sha) return;
+    if (seenCompleted.current !== null && seenCompleted.current !== completedKey) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.changeGate(slug, sha) });
+    }
+    seenCompleted.current = completedKey;
+  }, [completedKey, queryClient, sha, slug]);
 
   // Another scanner reported on this commit: read the commit's reports and its verdict again.
   const joinedId = joined?.id;
@@ -433,19 +450,24 @@ export function ChangeView() {
           : undefined}
       />
       {gate.threshold_breached && (
-        <BlockerSection
-          key={scans.sha}
-          slug={slug}
-          commit={scans.sha}
-          ids={blockedBy}
-          floor={gate.policy?.severity_floor}
-          permissions={projectQuery.data?.permissions}
-          permissionsLoading={projectQuery.isPending}
-          projectWide={projectWide}
-          branch={report.branch}
-          source={codeSource(report)}
-          watch={watch}
-        />
+        // A blocker opened from here is judged with this page's gate, not the project's.
+        <ChangeScopeContext.Provider
+          value={{ commit: scans.sha, projectWide, severity, branch: report.branch ?? undefined }}
+        >
+          <BlockerSection
+            key={scans.sha}
+            slug={slug}
+            commit={scans.sha}
+            ids={blockedBy}
+            floor={gate.policy?.severity_floor}
+            permissions={projectQuery.data?.permissions}
+            permissionsLoading={projectQuery.isPending}
+            projectWide={projectWide}
+            branch={report.branch}
+            source={codeSource(report)}
+            watch={watch}
+          />
+        </ChangeScopeContext.Provider>
       )}
       {previous && earlierGateQuery.data && (state === "unblocked" || state === "unconfirmed")
         ? (

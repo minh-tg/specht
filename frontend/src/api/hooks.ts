@@ -56,6 +56,8 @@ export interface FindingsQuery {
   assignee?: string;
   /** Comma list of scanner names; keeps the findings a report of one of them observed. */
   scanner?: string;
+  /** Keeps the findings the project verdict counts as blocking. */
+  blocksGate?: boolean;
   /** Text matched against the title and the fingerprint. */
   q?: string;
   sort?: FindingSort;
@@ -354,11 +356,16 @@ export function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (
-      { name, slug, description }: { name: string; slug: string; description?: string; },
+      { name, slug, description, default_branch }: {
+        name: string;
+        slug: string;
+        description?: string;
+        default_branch?: string;
+      },
     ) =>
       apiFetch<Project>("/api/v1/projects", {
         method: "POST",
-        body: JSON.stringify({ name, slug, description }),
+        body: JSON.stringify({ name, slug, description, default_branch }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.projects() });
@@ -402,6 +409,7 @@ export function findingsQueryOptions(projectSlug: string, filters: FindingsQuery
       if (filters.branchScope) params.set("branch_scope", filters.branchScope);
       if (filters.assignee) params.set("assignee", filters.assignee);
       if (filters.scanner) params.set("scanner", filters.scanner);
+      if (filters.blocksGate) params.set("blocks_gate", "true");
       if (filters.sort) params.set("sort", filters.sort);
       if (filters.dir) params.set("dir", filters.dir);
       if (filters.offset != null) params.set("offset", String(filters.offset));

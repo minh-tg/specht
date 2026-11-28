@@ -2402,7 +2402,7 @@ export interface components {
       default_interval_seconds: number;
       /** @description The shortest interval the server accepts. */
       min_interval_seconds: number;
-      /** @description The longest interval the server accepts */
+      /** @description The longest interval the server accepts, seven days. */
       max_interval_seconds: number;
       /** @description Whether the server runs the watcher at all. */
       server_enabled: boolean;
@@ -2481,7 +2481,7 @@ export interface components {
       password: string;
     };
     PasswordResetLink: {
-      /** @description A path on this instance */
+      /** @description A path on this instance, for example `/reset/abc`. */
       link: string;
       /** Format: date-time */
       expires_at: string;
@@ -2572,7 +2572,7 @@ export interface components {
     ProjectPermissions: {
       /** @description Ask for a waiver. Every project member. */
       request_waiver: boolean;
-      /** @description Create */
+      /** @description Create, edit, delete and toggle waivers. */
       manage_waivers: boolean;
       /** @description Approve or reject waiver requests. */
       approve_waivers: boolean;
@@ -2582,9 +2582,9 @@ export interface components {
        *     requests; that manager has to give a note.
        */
       self_approve_waivers: boolean;
-      /** @description Add and remove members */
+      /** @description Add and remove members, up to the caller's own role. */
       manage_members: boolean;
-      /** @description Create */
+      /** @description Create, list and revoke the project's API keys. */
       manage_ci: boolean;
       /** @description Change analysis state and reachability. */
       triage: boolean;
@@ -2601,6 +2601,15 @@ export interface components {
       slug: string;
       /** @description At most 2000 characters after trimming. Line breaks and tabs are allowed, other control characters are not. Otherwise 400 `invalid_field`. */
       description?: string;
+      /**
+       * @description The branch whose reports serve as the baseline for pull requests,
+       *     stored with the project (see `Project.default_branch`). Omit it or
+       *     send an empty string to leave it unset. Surrounding spaces are
+       *     trimmed. More than 255 bytes or a control character is refused
+       *     with 400 `invalid_field` and no project is created.
+       * @example main
+       */
+      default_branch?: string;
     };
     UpdateProjectRequest: {
       /** @description Omit to leave unchanged. At most 100 characters after trimming, with no control characters. Otherwise 400 `invalid_field`. */
@@ -2651,7 +2660,7 @@ export interface components {
        * @example Semgrep 1.172.0
        */
       tested_with: string;
-      /** @description Something a person should know */
+      /** @description Something a person should know, such as a limit of the tool. */
       note?: string;
     };
     IngestRequest: {
@@ -2942,6 +2951,7 @@ export interface components {
       assignee?: {
         /** Format: uuid */
         user_id: string;
+        /** @description The display name, or the email address when none is set. Empty for an API key, which reads no names, as from the member list. */
         name: string;
       };
       /** @description The change branches of a finding seen only there. The project verdict leaves it out until the default branch sees it. Absent means it counts toward the verdict. */
@@ -2969,10 +2979,15 @@ export interface components {
       source_link?: string;
     };
     Remediation: {
+      /** @description The scanner's fix text, or an upgrade built from the fixed version it reported. When `fallback` is true it is a label for the finding kind instead, not a fix. */
       summary?: string;
-      /** Format: uri */
+      /**
+       * Format: uri
+       * @description The scanner's page for the rule or policy behind the finding, such as a SARIF rule's `helpUri`, a Semgrep registry page or a Checkov guideline. Always an absolute http or https URL; a report that names anything else gets no `url`. It can come with `fallback` true when the scanner named the page but gave no fix text.
+       */
       url?: string;
       source?: string;
+      /** @description True when the scanner supplied no fix text and `summary` is the label for the finding kind. A `url` next to it is still the scanner's own. */
       fallback?: boolean;
     };
     Location: {
@@ -3638,10 +3653,10 @@ export interface components {
       created_at: string;
       /**
        * Format: email
-       * @description The member's address. Sent to a signed-in person only
+       * @description The member's address. Sent to a signed-in person only, never to an API key.
        */
       email?: string;
-      /** @description The member's display name */
+      /** @description The member's display name, when they have one. Sent to a signed-in person only, never to an API key. */
       display_name?: string;
     };
     MemberSuggestion: {
@@ -3649,7 +3664,7 @@ export interface components {
       user_id: string;
       /** Format: email */
       email: string;
-      /** @description The person's self-chosen display name */
+      /** @description The person's self-chosen display name, empty when they have none. Show it as secondary text; the email identifies the person. */
       display_name: string;
     };
     Environment: {
@@ -3763,7 +3778,7 @@ export interface components {
       only_on_change_branches_count?: number;
       /** @description Findings the gate holds back right now, so the number always equals the gate's `blocking_count`: open findings at or above the policy's severity floor, admitted by source policy, not exempted by a reachability assessment and not covered by an approved waiver. */
       blocking_count: number;
-      /** @description Approved */
+      /** @description Approved, enabled waivers only. */
       waiver_count: number;
       /** @description Waiver requests waiting for a decision. */
       pending_waiver_count: number;
@@ -3887,7 +3902,7 @@ export interface components {
        * @enum {string}
        */
       kind: "scan_report" | "watcher" | "provider" | "feed";
-      /** @description The scanner */
+      /** @description The scanner, for scan_report and watcher. */
       tool?: string;
       /** Format: uuid */
       report_id?: string;
@@ -3943,7 +3958,7 @@ export interface components {
       date_added: string | null;
       /** Format: date */
       due_date: string | null;
-      /** @description As the KEV catalog spells it */
+      /** @description As the KEV catalog spells it, Known or Unknown. */
       known_ransomware_use: string | null;
       provenance: components["schemas"]["CveProvenance"];
     };
@@ -4569,7 +4584,10 @@ export interface operations {
        *     session's absolute lifetime (`refresh_failed`). A token that was
        *     already used answers `refresh_reused` and revokes the sign-in it
        *     belongs to, successor included, but not the user's other devices.
-       *     The client should sign the user out and say the session ended.
+       *     A revoked token of an account an admin deactivated answers
+       *     `account_disabled`, since deactivating ends every sign-in and the
+       *     next refresh is not a replay. The client should sign the user out
+       *     and say which of these happened.
        */
       401: {
         headers: {
@@ -5601,6 +5619,8 @@ export interface operations {
         assignee?: string;
         /** @description Comma list of scanner names, as reports are stored under (`tool_name`). Keeps the findings a report of one of them observed. Matched in lower case, at most 32 names. */
         scanner?: string;
+        /** @description `true` keeps the findings the project verdict counts as blocking, the `blocked_by` of `GET /projects/{slug}/gate` with no parameters. The other filters still apply. */
+        blocks_gate?: boolean;
         /** @description `default` keeps findings that count toward the project verdict. `change` keeps those seen only on change branches, which the verdict leaves out. Absent keeps both. */
         branch_scope?: "default" | "change";
         /** @description Text to find in the title or the fingerprint, which carries the CVE id and package for dependency findings. Case-insensitive, matched literally, at most 100 characters. */

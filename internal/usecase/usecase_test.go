@@ -679,6 +679,7 @@ func (m *mockAdminRepo) Overview(ctx context.Context) (port.AdminOverview, error
 type mockFindingRepo struct {
 	port.FindingStore
 	listScannersFn                    func() (map[string][]string, error)
+	listAssigneesFn                   func() (map[string]port.FindingAssignee, error)
 	hasOccurrenceFn                   func(context.Context, string, string) (bool, error)
 	markFixedFn                       func(context.Context, string) (port.Finding, error)
 	markAbsentFixedFn                 func(context.Context, string, string, string) ([]port.Finding, error)
@@ -884,6 +885,9 @@ func (m *mockFindingRepo) ListGateCandidates(ctx context.Context, projectID stri
 func (m *mockFindingRepo) SetAssignee(context.Context, string, string) error { return nil }
 
 func (m *mockFindingRepo) ListAssignees(context.Context, []string) (map[string]port.FindingAssignee, error) {
+	if m.listAssigneesFn != nil {
+		return m.listAssigneesFn()
+	}
 	return map[string]port.FindingAssignee{}, nil
 }
 
@@ -1922,7 +1926,7 @@ func TestCreateProject_Success(t *testing.T) {
 		Stores: &port.Stores{Projects: pr},
 	})
 
-	result, err := uc.CreateProject(sessionCtx("creator-1", auth.RoleAdmin), "My App", "my-app", "test description", "creator-1")
+	result, err := uc.CreateProject(sessionCtx("creator-1", auth.RoleAdmin), CreateProjectInput{Name: "My App", Slug: "my-app", Description: "test description", CreatorID: "creator-1"})
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "my-app", result.Slug)
@@ -1934,7 +1938,7 @@ func TestCreateProject_APIKeyCannotCreatePlatformProject(t *testing.T) {
 	pr, _, _ := makeTestRepos()
 	uc := New(Deps{Stores: &port.Stores{Projects: pr}})
 
-	_, err := uc.CreateProject(apiKeyCtx("key-1", findingFixtureProjectID), "My App", "my-app", "description", "key-1")
+	_, err := uc.CreateProject(apiKeyCtx("key-1", findingFixtureProjectID), CreateProjectInput{Name: "My App", Slug: "my-app", Description: "description", CreatorID: "key-1"})
 	require.ErrorIs(t, err, ErrProjectAccessDenied)
 }
 
@@ -1950,7 +1954,7 @@ func TestCreateProject_ADeactivatedCreatorIsRefused(t *testing.T) {
 			}
 			uc := New(Deps{Stores: &port.Stores{Projects: pr}})
 
-			_, err := uc.CreateProject(sessionCtx("creator-1", auth.RoleAdmin), "My App", "my-app", "", "creator-1")
+			_, err := uc.CreateProject(sessionCtx("creator-1", auth.RoleAdmin), CreateProjectInput{Name: "My App", Slug: "my-app", CreatorID: "creator-1"})
 			require.ErrorIs(t, err, ErrAccountDeactivated)
 		})
 	}

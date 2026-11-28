@@ -212,6 +212,13 @@ test("finding detail triage applies states and enforces reasons", async ({ page,
   await page.locator("tbody tr").filter({ hasText: HIGH_TITLE }).click();
   await expect(page).toHaveURL(new RegExp(`/${slug}/findings/`));
   await expect(page.getByRole("group", { name: "What is this finding?" })).toBeVisible();
+  // The header ends in the page rule; the blocks under it draw no second rule of their own.
+  const firstBorders = await page.locator("header + div").evaluate((grid) =>
+    [...grid.querySelectorAll(":scope > div, :scope > aside")].map((column) =>
+      getComputedStyle(column.firstElementChild as Element).borderTopWidth
+    )
+  );
+  expect(firstBorders).toEqual(["0px", "0px"]);
 
   const save = page.getByRole("button", { name: "Save decision" });
 
@@ -460,6 +467,47 @@ test("the project header gives an honest verdict and links severity counts to th
   await page.goto(`/${empty}/findings`);
   await expect(page.getByText("NO SCANS", { exact: true })).toBeVisible();
   await expect(page.getByText("PASSING", { exact: true })).toHaveCount(0);
+});
+
+test("a scanned project with no default branch says so, and setting one clears the notice", async ({ page, request }) => {
+  const token = await apiToken(request);
+  const slug = uniq("no-default-branch");
+  await seedProject(request, token, slug);
+  await ingestFixture(request, token, slug, FIXTURE_HIGH);
+  await uiLogin(page);
+
+  await page.goto(`/${slug}/findings`);
+  await expect(page.getByText(/No default branch is set/)).toBeVisible();
+  await page.getByRole("link", { name: "Set the default branch in Settings" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}/settings$`));
+  await page.getByLabel("Default branch").fill("main");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByText("Project saved")).toBeVisible();
+
+  await page.goto(`/${slug}/findings`);
+  await expect(page.getByText("BLOCKED", { exact: true })).toBeVisible();
+  await expect(page.getByText(/No default branch is set/)).toHaveCount(0);
+});
+
+test("the blocking count opens the list of exactly what blocks the project", async ({ page, request }) => {
+  const token = await apiToken(request);
+  const slug = uniq("blocking-list");
+  await seedProject(request, token, slug);
+  // One high finding blocks at the default floor; the medium one does not.
+  await ingestFixture(request, token, slug, FIXTURE_HIGH_MEDIUM);
+  await uiLogin(page);
+
+  await page.goto(`/${slug}/findings`);
+  const titles = page.locator("tbody tr a[href*=\"/findings/\"]");
+  await expect(titles).toHaveCount(2);
+
+  await page.getByRole("link", { name: "1 finding blocks this project" }).click();
+  await expect(page).toHaveURL(/blocks_gate=true/);
+  await expect(page.getByRole("combobox", { name: "Filter by gate" })).toHaveText(
+    "Blocks the gate",
+  );
+  await expect(titles).toHaveCount(1);
+  await expect(titles.first()).toHaveText(/Hardcoded credentials/);
 });
 
 test("unknown URLs show a not-found page and a bare project URL opens its findings", async ({ page, request }) => {
@@ -918,6 +966,29 @@ test("a waiver request reaches the manager's Needs you page and the answer reach
   await expect(memberPage).toHaveURL(new RegExp(`/${slug}/waivers\\?state=in_force$`));
   await expect(memberPage.getByRole("tab", { name: "In force 1", selected: true })).toBeVisible();
   await memberContext.close();
+});
+
+test("a person whose account an admin deactivates is told so, not that a token was reused", async ({ page, request }) => {
+  const token = await apiToken(request);
+  const person = await registerPerson(request, "deactivated-tab");
+  const signedIn = await request.post("/api/v1/auth/login", {
+    data: { email: person.email, password: person.password },
+  });
+  expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
+  const userId = (await signedIn.json()).user_id as string;
+  await uiLoginAs(page, person.email, person.password);
+
+  const off = await request.post(`/api/v1/users/${userId}/deactivate`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(off.ok(), await off.text()).toBeTruthy();
+
+  // The tab's next request is refused, its refresh finds the account off, and the sign-in page says so.
+  await page.goto("/teams");
+  await expect(page).toHaveURL(/\/login\?.*reason=account_disabled/);
+  await expect(page.getByRole("status").filter({ hasText: "deactivated your account" }))
+    .toBeVisible();
+  await expect(page.getByText(/used twice/)).toHaveCount(0);
 });
 
 test("the insights page counts only open findings and shows what blocks the gate", async ({ page, request }) => {
