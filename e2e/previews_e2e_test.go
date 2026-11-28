@@ -221,7 +221,7 @@ func TestE2E_PreviewsPlanWithoutSideEffects(t *testing.T) {
 		_, stderr, exit = runBin(t, cliBin,
 			[]string{"API_URL=" + baseURL, "API_KEY=" + key},
 			"notify", "preview", "--finding", high.ID, "--target", "x")
-		require.Equal(t, 2, exit, "channel is a required flag")
+		require.Equal(t, 2, exit, "channel is a required flag; stderr:\n%s", stderr)
 	})
 
 	t.Run("patch preview refuses without partial patches", func(t *testing.T) {
@@ -254,6 +254,6 @@ func TestE2E_PreviewsPlanWithoutSideEffects(t *testing.T) {
 		_, stderr, exit = runBin(t, cliBin,
 			[]string{"API_URL=" + baseURL, "API_KEY=" + key},
 			"patch", "preview")
-		require.Equal(t, 2, exit, "finding is a required flag")
+		require.Equal(t, 2, exit, "finding is a required flag; stderr:\n%s", stderr)
 	})
 }

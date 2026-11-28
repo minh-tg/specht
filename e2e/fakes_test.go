@@ -305,8 +305,8 @@ func (p *fakeIdP) serve(w http.ResponseWriter, r *http.Request) {
 		back.RawQuery = vals.Encode()
 		http.Redirect(w, r, back.String(), http.StatusFound)
 	case fakeIdPEndpointPrefix + "/certs":
-		n := base64.RawURLEncoding.EncodeToString(p.key.PublicKey.N.Bytes())
-		e := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(p.key.PublicKey.E)).Bytes())
+		n := base64.RawURLEncoding.EncodeToString(p.key.N.Bytes())
+		e := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(p.key.E)).Bytes())
 		_, _ = fmt.Fprintf(w, `{"keys":[{"kty":"RSA","kid":"e2e-kid","alg":"RS256","use":"sig","n":%q,"e":%q}]}`, n, e)
 	case fakeIdPEndpointPrefix + "/token":
 		_ = r.ParseForm()

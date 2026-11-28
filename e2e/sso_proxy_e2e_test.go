@@ -201,7 +201,7 @@ func TestE2E_SSOLoginAndProvisioning(t *testing.T) {
 		owner := request[profileEnvelope](t, http.MethodGet, "/api/v1/me", ssoToken(t, status, location, cookies), nil, http.StatusOK)
 
 		fakes.idp.setSubject("some-other-subject")
-		status, location, cookies = ssoExchange(t, "")
+		status, location, _ = ssoExchange(t, "")
 		require.Equal(t, http.StatusForbidden, status,
 			"the same email under a different subject is refused: %s", location)
 
