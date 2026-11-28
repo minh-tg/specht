@@ -504,6 +504,11 @@ releases.
 
 ### Fixed
 
+- The change page reads the commit's verdict again when a scanner that was still processing
+  completes. Before, it kept "Nothing new in this commit blocks this change" after a slow scanner
+  finished with a blocker, until a reload.
+- The change page judges each target of a scanner on its own. A scanner that scans two images of a
+  commit no longer hides a failed or running scan of one image behind a clean scan of the other.
 - The finding page no longer draws a second rule under its header, which read as an empty tab
   strip, and the fingerprint in the side list breaks after `:`, `/`, `|` and `@` instead of in the
   middle of a word such as `npm`.
