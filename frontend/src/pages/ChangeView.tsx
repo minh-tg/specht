@@ -179,10 +179,16 @@ export function ChangeView() {
     commit: sha,
   });
   // A page showing an older commit expects nothing more: those scanners moved on.
-  const branchReportsQuery = useBranchReports(slug, report?.branch, watching && !signal.superseded);
+  const expectOthers = watching && !signal.superseded;
+  const branchReportsQuery = useBranchReports(slug, report?.branch, expectOthers);
   const missing = scans && !signal.superseded
     ? missingScanners(branchReportsQuery.data, scans)
     : [];
+  // Until the branch's reports load nothing is known to be missing, and when they fail to load the
+  // page says it could not check, instead of reading either as "every scanner reported".
+  const othersPending = expectOthers && branchReportsQuery.isPending;
+  const othersUnchecked = expectOthers && branchReportsQuery.data === undefined
+    && branchReportsQuery.isError;
   const newer = signal.newer;
   const joined = newer !== null && !!sha && scannedCommit(newer, sha) ? newer : null;
   const elsewhere = newer !== null && !joined ? newer : null;
@@ -368,12 +374,18 @@ export function ChangeView() {
   const blockedBy = gate.blocked_by ?? [];
   const existing = existingBlockers(projectGateQuery.data?.blocked_by, blockedBy);
   const passing = !scanningNewer && !gate.threshold_breached;
-  const outstanding = { running: scans.running, failed: scans.failed, missing };
+  const outstanding = {
+    running: scans.running,
+    failed: scans.failed,
+    missing,
+    unchecked: othersUnchecked,
+  };
   const complete = outstanding.running.length === 0 && outstanding.failed.length === 0
-    && missing.length === 0;
+    && missing.length === 0 && !othersUnchecked;
   // A passing scan after a blocked one is judged before it is named: the page waits for the earlier
-  // scan's gate, and says "Unblocked" only when no earlier blocker is still open.
-  if (passing && cleared?.kind === "checking") {
+  // scan's gate, and says "Unblocked" only when no earlier blocker is still open. It also waits for
+  // the branch's reports before it calls the commit complete, since they name the scanners to expect.
+  if (passing && (cleared?.kind === "checking" || (complete && othersPending))) {
     return (
       <Page>
         {crumbs}

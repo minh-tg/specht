@@ -17,6 +17,8 @@ let reportsStatus: number;
 let reportsPending: boolean;
 let signalReports: unknown[];
 let branchReports: unknown[];
+let branchReportsStatus: number;
+let branchReportsPending: boolean;
 let changeGate: Record<string, unknown> | null;
 let changeGateStatus: number;
 let changeGateRequestId: string | null;
@@ -142,6 +144,8 @@ beforeEach(() => {
   reportsPending = false;
   signalReports = [];
   branchReports = [];
+  branchReportsStatus = 200;
+  branchReportsPending = false;
   changeGate = gate({ blocked_by: ["f1", "f2"] });
   changeGateStatus = 200;
   changeGateRequestId = null;
@@ -188,6 +192,15 @@ beforeEach(() => {
       );
     }
     if (url.startsWith("/api/v1/projects/acme/reports?branch=")) {
+      if (branchReportsPending) return new Promise<Response>(() => {});
+      if (branchReportsStatus >= 400) {
+        return Promise.resolve(
+          jsonResponse(
+            { error: { code: "boom", message: "branch reports failed" } },
+            branchReportsStatus,
+          ),
+        );
+      }
       return Promise.resolve(jsonResponse(branchReports));
     }
     if (
@@ -510,6 +523,42 @@ describe("ChangeView", () => {
     expect(
       await screen.findByText(
         "No report for abcdef1 yet from semgrep, which scanned the previous commit. More findings may block it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Nothing blocks this change so far.",
+    );
+    expect(document.body).not.toHaveTextContent(/Nothing to do here/);
+  });
+
+  it("does not call a passing commit complete before the branch's reports load", async () => {
+    branchReportsPending = true;
+    changeGate = gate({ threshold_breached: false, blocked_by: [], blocking_count: 0 });
+    renderPage();
+
+    expect(await screen.findByText("Loading the verdict for abcdef1…")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        `/api/v1/projects/acme/gate?introduced_only=true&commit=${FULL_SHA}`,
+        expect.anything(),
+      )
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByText("Loading the verdict for abcdef1…")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Nothing to do here/);
+    expect(screen.queryByText("PASSING")).not.toBeInTheDocument();
+  });
+
+  it("says it could not check for other scanners when the branch's reports fail to load", async () => {
+    branchReportsStatus = 500;
+    changeGate = gate({ threshold_breached: false, blocked_by: [], blocking_count: 0 });
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        "Specht could not check which scanners of the previous commit still have to report on abcdef1. More findings may block it.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(

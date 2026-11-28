@@ -575,6 +575,10 @@ releases.
   answered `change_report: false` for an identical upload it replayed, so the adapter took the
   project's report-only verdict and let a branch push that introduced a blocker pass on "Re-run
   failed jobs".
+- The change page waits for the branch's reports before it calls a passing commit complete, and
+  when they fail to load it says it could not check which scanners of the previous commit still have
+  to report. Before, it said "Nothing to do here" while that list was loading or after it failed,
+  then changed to "No report for abcdef1 yet from semgrep" once the list arrived.
 - The change page waits for every scanner of the previous commit, also one whose report of that
   commit landed after this commit's first report. Before, a slow Semgrep of the previous push that
   finished after this push's Trivy was not expected, and the page said "Nothing to do here" before
