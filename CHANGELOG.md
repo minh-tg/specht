@@ -15,6 +15,9 @@ releases.
   admin. Without one, a branch whose reports name no base counts toward the project verdict, so the
   number could include findings only a pull request has, with nothing on the page to explain it. The
   field in Settings no longer shows a grey `main` that looks like a saved value.
+- The finding page links a SAST finding's rule documentation, in a new tab, where it used to say
+  "follow the rule documentation" with nothing to follow. The link shows when the scanner named the
+  page, such as Semgrep's registry page for the rule; without one the text stays as it was.
 - A SAST finding carries its rule's documentation page. The SARIF and Semgrep scanners read the
   rule's `helpUri` (`metadata.source` in Semgrep's `--json` output), which both dropped before, and
   `GET /api/v1/findings/{id}` returns it as `remediation.url`. Without fix text the summary stays
