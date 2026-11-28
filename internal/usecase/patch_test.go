@@ -12,6 +12,16 @@ import (
 
 func patchHarness(t *testing.T, kind string) *Usecases {
 	t.Helper()
+	return patchHarnessWithDims(t, kind, []port.FindingDimension{
+		{Key: "package_name", Value: "lodash"},
+		{Key: "installed_version", Value: "4.17.20"},
+		{Key: "fixed_version", Value: "4.17.21"},
+		{Key: "file", Value: "package.json"},
+	})
+}
+
+func patchHarnessWithDims(t *testing.T, kind string, dims []port.FindingDimension) *Usecases {
+	t.Helper()
 	pr, rr, fr := makeTestRepos()
 	pr.getBySlugFn = func(ctx context.Context, slug string) (port.Project, error) {
 		return makeProject(true), nil
@@ -32,12 +42,7 @@ func patchHarness(t *testing.T, kind string) *Usecases {
 		return port.FindingDisplayContext{ToolName: "trivy"}, nil
 	}
 	fr.listDimensionsFn = func(ctx context.Context, findingID string) ([]port.FindingDimension, error) {
-		return []port.FindingDimension{
-			{Key: "package_name", Value: "lodash"},
-			{Key: "installed_version", Value: "4.17.20"},
-			{Key: "fixed_version", Value: "4.17.21"},
-			{Key: "file", Value: "package.json"},
-		}, nil
+		return dims, nil
 	}
 	return New(Deps{Stores: &port.Stores{
 		Projects: pr, Reports: rr, Findings: fr,
@@ -78,4 +83,20 @@ func TestPreviewPatch_InvalidID(t *testing.T) {
 	uc := patchHarness(t, "sca")
 	_, err := uc.PreviewPatch(context.Background(), "not-a-uuid")
 	require.Error(t, err)
+}
+
+// A finding whose scanner reported no fix gets placeholder text on the finding page. That text is
+// not the scanner's remediation, so the refusal names the fallback suggestion, not an upgrade
+// built from the placeholder.
+func TestPreviewPatch_FallbackTextIsNotTheScannersFix(t *testing.T) {
+	uc := patchHarnessWithDims(t, "sca", []port.FindingDimension{
+		{Key: "package_name", Value: "lodash"},
+		{Key: "installed_version", Value: "4.17.20"},
+		{Key: "file", Value: "package.json"},
+	})
+	out, err := uc.PreviewPatch(findingScopeCtx(makeProject(true).ID), "00000000-0000-0000-0000-000000000021")
+	require.NoError(t, err)
+	assert.False(t, out.Supported)
+	assert.Contains(t, out.Reason, "suggestion: review/low")
+	assert.NotContains(t, out.Reason, "upgrade")
 }

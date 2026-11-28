@@ -546,6 +546,10 @@ releases.
 
 ### Fixed
 
+- `GET /api/v1/findings/{id}/patch-preview` no longer reads the finding page's placeholder text as
+  the scanner's fix. For a dependency finding with no fixed version, the refusal named an
+  "upgrade/medium" suggestion built from "No fixed version reported by the scanner"; it now names
+  the "review/low" fallback. No proposal changes: both were refused.
 - A pull request check that only reports, because of the project's gate mode, is titled "N
   finding(s) would block (report only)". Before, a change-scoped check with blockers in that mode was
   titled "N finding(s), none mappable to files", even when every finding had a file and line.
