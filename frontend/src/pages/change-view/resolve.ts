@@ -91,7 +91,7 @@ export function missingScanners(
   branchReports: readonly Report[] | undefined,
   scans: CommitScans,
 ): string[] {
-  const start = Math.min(...scans.reports.map((report) => reportInstant(report.created_at)));
+  const start = firstReportOf(scans);
   let previous: string | undefined;
   let previousAt = Number.NEGATIVE_INFINITY;
   for (const [sha, at] of firstReportedAt(branchReports)) {
@@ -109,6 +109,26 @@ export function missingScanners(
       .map((report) => reportToolLabel(report)),
   );
   return [...expected].filter((name) => !here.has(name)).sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Whether the branch had a report of `commit` before the first report of the commit on screen, so
+ * `commit` is an earlier commit of the branch, such as one whose CI was re-run. False when the
+ * branch's reports have not loaded or hold no such report: they are only the newest ones, so a
+ * commit from long ago can be missing from them.
+ */
+export function reportedBefore(
+  branchReports: readonly Report[] | undefined,
+  scans: CommitScans,
+  commit: string,
+): boolean {
+  const at = firstReportedAt(branchReports).get(commit.toLowerCase());
+  return at !== undefined && at < firstReportOf(scans);
+}
+
+/** When the oldest report of the commit on screen was created, as epoch milliseconds. */
+function firstReportOf(scans: CommitScans): number {
+  return Math.min(...scans.reports.map((report) => reportInstant(report.created_at)));
 }
 
 /**

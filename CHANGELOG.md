@@ -575,6 +575,10 @@ releases.
   answered `change_report: false` for an identical upload it replayed, so the adapter took the
   project's report-only verdict and let a branch push that introduced a blocker pass on "Re-run
   failed jobs".
+- A change page on the branch head stays put when someone re-runs the CI of an earlier commit of the
+  branch. Before, the re-run's report counted as a newer change: the page said "A newer commit is
+  being scanned" and then moved to the older commit. The page now moves only to a commit the branch
+  had no report of before the commit on screen.
 - The change page waits for the branch's reports before it calls a passing commit complete, and
   when they fail to load it says it could not check which scanners of the previous commit still have
   to report. Before, it said "Nothing to do here" while that list was loading or after it failed,

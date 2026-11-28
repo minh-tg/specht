@@ -8,6 +8,7 @@ import {
   isRealFix,
   locationLine,
   missingScanners,
+  reportedBefore,
   shortCommit,
 } from "./resolve";
 
@@ -432,5 +433,32 @@ describe("missingScanners", () => {
     if (!scans) throw new Error("no scans");
 
     expect(missingScanners([before("semgrep", PREV, "2025-01-06T00:00:00Z")], scans)).toEqual([]);
+  });
+});
+
+describe("reportedBefore", () => {
+  const OLDER = "0000000000000000000000000000000000000000";
+  const NEWER = "2222222222222222222222222222222222222222";
+  const scans = commitScans([
+    report({ id: "h1", created_at: "2025-01-05T00:00:00Z" }),
+    report({ id: "h2", tool_name: "semgrep", created_at: "2025-01-05T00:05:00Z" }),
+  ], "abcdef1");
+  if (!scans) throw new Error("no scans");
+  const branch = [
+    report({ id: "n1", commit_sha: NEWER, created_at: "2025-01-06T00:00:00Z" }),
+    report({ id: "h1", created_at: "2025-01-05T00:00:00Z" }),
+    report({ id: "o2", commit_sha: OLDER, created_at: "2025-01-05T00:01:00Z" }),
+    report({ id: "o1", commit_sha: OLDER, created_at: "2025-01-04T00:00:00Z" }),
+  ];
+
+  it("says a commit first reported before this one is an earlier commit of the branch", () => {
+    expect(reportedBefore(branch, scans, OLDER)).toBe(true);
+    expect(reportedBefore(branch, scans, OLDER.toUpperCase())).toBe(true);
+  });
+
+  it("does not say so for a commit first reported later, or one the list does not hold", () => {
+    expect(reportedBefore(branch, scans, NEWER)).toBe(false);
+    expect(reportedBefore(branch, scans, "3333333333333333333333333333333333333333")).toBe(false);
+    expect(reportedBefore(undefined, scans, OLDER)).toBe(false);
   });
 });
