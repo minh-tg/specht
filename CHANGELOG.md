@@ -577,6 +577,9 @@ releases.
   existing debt after the first run had failed on a new blocker. It now asks the introduced-only
   gate of the commit when the upload names a base other than its branch, and exits 2 when the
   commit has no stored report. A build of the default branch still only reports its debt.
+- `GET /metrics` answers 404 with a plain-text body. Before, the web app's fallback served its HTML
+  page there with 200, so a Prometheus scrape looked configured and gathered nothing. Specht has no
+  metrics endpoint yet.
 - The compose file passes `SPECHT_BASE_URL`, `SSO_ALLOW_PRIVATE_ISSUER` and `GOMEMLIMIT` to the
   server, and sets `GOMEMLIMIT` to `2700MiB`, about 90% of the default 3 GiB container limit.
   Before, setting them in `deploy/.env.prod` did nothing: waiver notifications went out without a
