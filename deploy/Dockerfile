@@ -17,7 +17,7 @@ RUN CGO_ENABLED=0 go build \
     -ldflags "-X github.com/minh-tg/specht/internal/version.Version=${VERSION} -X github.com/minh-tg/specht/internal/version.Commit=${COMMIT}" \
     -o /bin/server ./cmd/server
 
-FROM docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 # Install runtime deps without hard-pinning patch versions: pinning an exact
 # Alpine package version (e.g. tzdata=2026b-r0) breaks the image build the
 # moment the distro bumps the rebuild (2026b -> 2026c), which is not what a
